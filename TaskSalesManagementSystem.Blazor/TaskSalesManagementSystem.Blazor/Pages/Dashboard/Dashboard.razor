@@ -1,0 +1,557 @@
+﻿@* Week 9 Day 3 - Main Dashboard with Syncfusion Charts *@
+@page "/"
+@attribute [Authorize]
+
+@using Syncfusion.Blazor.Charts
+
+@inject ISalesClientService SalesService
+@inject ITaskClientService TaskService
+@inject IEmployeeClientService EmployeeService
+@inject AuthStateProvider AuthState
+
+<PageTitle>Dashboard — TSM System</PageTitle>
+
+<div class="page-top">
+
+    <div>
+        <h1 class="page-heading">
+            📊 Enterprise Dashboard
+        </h1>
+
+        <p class="page-sub">
+            Welcome back, @userName 👋
+            Here's your complete business overview for
+            @DateTime.Now.ToString("MMMM yyyy")
+        </p>
+    </div>
+
+    <div class="page-top-actions">
+
+        <span class="date-badge">
+            📅 @DateTime.Now.ToString("dddd, dd MMM yyyy")
+        </span>
+
+    </div>
+
+</div>
+
+@if (loading)
+{
+    <LoadingSpinner Message="Loading dashboard..." />
+}
+else
+{
+
+    <!-- KPI CARDS -->
+
+    <div class="kpi-grid">
+
+        <StatCard Label="Total Revenue"
+                  Value="@($"₹{totalRevenue:N0}")"
+                  Icon="💰"
+                  Color="#10b981"
+                  SubText="This year revenue" />
+
+        <StatCard Label="Total Tasks"
+                  Value="@(stats?.Total.ToString() ?? "0")"
+                  Icon="📋"
+                  Color="#4f46e5"
+                  SubText="All assigned tasks" />
+
+        <StatCard Label="Completed Tasks"
+                  Value="@(stats?.Completed.ToString() ?? "0")"
+                  Icon="✅"
+                  Color="#06b6d4"
+                  SubText="Finished successfully" />
+
+        <StatCard Label="Overdue Tasks"
+                  Value="@(stats?.Overdue.ToString() ?? "0")"
+                  Icon="⚠️"
+                  Color="#ef4444"
+                  SubText="Need attention" />
+
+    </div>
+
+    <!-- CHART ROW 1 -->
+
+    <div class="charts-grid-2">
+
+        <!-- MONTHLY SALES -->
+
+        <div class="chart-panel">
+
+            <div class="chart-panel-header">
+                <h3>📈 Monthly Revenue Trend</h3>
+
+                <span class="chart-year">
+                    @DateTime.Now.Year
+                </span>
+            </div>
+
+            @if (monthlySales != null && monthlySales.Any())
+            {
+                <SfChart Height="320px">
+
+    <ChartPrimaryXAxis
+        ValueType="Syncfusion.Blazor.Charts.ValueType.Category">
+    </ChartPrimaryXAxis>
+
+    <ChartPrimaryYAxis
+        Minimum="0"
+        LabelFormat="₹{value}">
+    </ChartPrimaryYAxis>
+
+    <!-- HOVER TOOLTIP -->
+    <ChartTooltipSettings
+        Enable="true"
+        Shared="true"
+        Format="<b>${point.x}</b><br/>Revenue : ₹${point.y}">
+    </ChartTooltipSettings>
+
+    <!-- LEGEND -->
+    <ChartLegendSettings Visible="true">
+    </ChartLegendSettings>
+
+    <!-- CROSSHAIR -->
+    <ChartCrosshairSettings Enable="true"
+                            LineType="LineType.Vertical">
+    </ChartCrosshairSettings>
+
+    <ChartSeriesCollection>
+
+        <ChartSeries DataSource="@monthlySales"
+                     XName="@nameof(MonthlySalesTrend.MonthName)"
+                     YName="@nameof(MonthlySalesTrend.Revenue)"
+                     Type="ChartSeriesType.Column"
+                     Fill="#4f46e5"
+                     Width="2"
+                     Opacity="0.9">
+
+            <!-- HOVER MARKER -->
+            <ChartMarker Visible="true"
+                         Height="10"
+                         Width="10">
+            </ChartMarker>
+
+            <!-- ANIMATION -->
+            <ChartAnimation Enable="true"
+                            Duration="1200">
+            </ChartAnimation>
+
+        </ChartSeries>
+
+    </ChartSeriesCollection>
+
+</SfChart>
+            }
+            else
+            {
+                <div class="chart-empty">
+                    No monthly sales data available
+                </div>
+            }
+
+        </div>
+
+        <!-- TASK STATUS -->
+
+        <div class="chart-panel">
+
+            <div class="chart-panel-header">
+                <h3>📋 Task Status Overview</h3>
+            </div>
+
+            @if (taskChartData.Any())
+            {
+                <SfAccumulationChart Height="320px">
+
+                    <AccumulationChartSeriesCollection>
+
+                        <AccumulationChartSeries DataSource="@taskChartData"
+                                                 XName="Status"
+                                                 YName="Count"
+                                                 Radius="80%"
+                                                 InnerRadius="45%">
+
+                            <AccumulationDataLabelSettings Visible="true">
+                            </AccumulationDataLabelSettings>
+
+                        </AccumulationChartSeries>
+
+                    </AccumulationChartSeriesCollection>
+
+                    <AccumulationChartTooltipSettings Enable="true">
+                    </AccumulationChartTooltipSettings>
+
+                </SfAccumulationChart>
+            }
+            else
+            {
+                <div class="chart-empty">
+                    No task data available
+                </div>
+            }
+
+        </div>
+
+    </div>
+
+    <!-- CHART ROW 2 -->
+
+    <div class="charts-grid-2">
+
+        <!-- TOP EMPLOYEES -->
+
+        <div class="chart-panel">
+
+    <div class="chart-panel-header">
+        <h3>🏆 Top Employees</h3>
+    </div>
+
+    @if (topEmployees != null && topEmployees.Any())
+    {
+        <SfChart Height="320px"
+                 Width="100%">
+
+            <!-- TITLE -->
+            <ChartTitle Text="Top Employee Sales">
+            </ChartTitle>
+
+            <!-- PRIMARY X AXIS -->
+            <ChartPrimaryXAxis
+                ValueType="Syncfusion.Blazor.Charts.ValueType.Category"
+                Title="Employees">
+
+                <ChartAxisMajorGridLines Width="0">
+                </ChartAxisMajorGridLines>
+
+            </ChartPrimaryXAxis>
+
+            <!-- PRIMARY Y AXIS -->
+            <ChartPrimaryYAxis
+                Title="Revenue"
+                LabelFormat="₹{value}"
+                Minimum="0">
+
+                <ChartAxisLineStyle Width="0">
+                </ChartAxisLineStyle>
+
+            </ChartPrimaryYAxis>
+
+            <!-- TOOLTIP -->
+            <ChartTooltipSettings
+                Enable="true"
+                Shared="true"
+                Format="<b>${point.x}</b><br/>Revenue : ₹${point.y}">
+            </ChartTooltipSettings>
+
+            <!-- LEGEND -->
+            <ChartLegendSettings Visible="true">
+            </ChartLegendSettings>
+
+            <!-- CROSSHAIR -->
+            <ChartCrosshairSettings
+                Enable="true"
+                LineType="LineType.Vertical">
+            </ChartCrosshairSettings>
+
+            <ChartSeriesCollection>
+
+                <ChartSeries DataSource="@topEmployees"
+                             XName="@nameof(TopEmployee.EmployeeName)"
+                             YName="@nameof(TopEmployee.TotalSales)"
+                             Name="Revenue"
+                             Type="ChartSeriesType.Column"
+                             Fill="#6366f1"
+                             Width="2"
+                             Opacity="0.9">
+
+                    <!-- MARKER -->
+                    <ChartMarker Visible="true"
+                                 Height="10"
+                                 Width="10">
+                    </ChartMarker>
+
+                    <!-- DATA LABEL -->
+                            <ChartDataLabel Visible="true"
+                                            Position="Syncfusion.Blazor.Charts.LabelPosition.Top">
+                            </ChartDataLabel>
+
+                    <!-- ANIMATION -->
+                    <ChartAnimation Enable="true"
+                                    Duration="1200">
+                    </ChartAnimation>
+
+                </ChartSeries>
+
+            </ChartSeriesCollection>
+
+        </SfChart>
+    }
+    else
+    {
+        <div class="chart-empty">
+            No employee sales data
+        </div>
+    }
+
+</div>
+
+        <!-- REGION SALES -->
+
+        <div class="chart-panel">
+
+            <div class="chart-panel-header">
+                <h3>🗺️ Sales by Region</h3>
+            </div>
+
+            @if (regionSales != null && regionSales.Any())
+            {
+                <SfAccumulationChart Height="320px">
+
+                    <AccumulationChartSeriesCollection>
+
+                        <AccumulationChartSeries DataSource="@regionSales"
+                                                 XName="@nameof(RegionSale.Region)"
+                                                 YName="@nameof(RegionSale.Total)">
+                        </AccumulationChartSeries>
+
+                    </AccumulationChartSeriesCollection>
+
+                    <AccumulationChartTooltipSettings Enable="true">
+                    </AccumulationChartTooltipSettings>
+
+                </SfAccumulationChart>
+            }
+            else
+            {
+                <div class="chart-empty">
+                    No regional sales data
+                </div>
+            }
+
+        </div>
+
+    </div>
+
+    <!-- QUICK LINKS -->
+
+    <div class="quick-stat-panel">
+
+        <h3>⚡ Quick Navigation</h3>
+
+        <div class="quick-links">
+
+            <a href="/sales"
+               class="quick-link green">
+
+                <span>💰</span>
+                <span>Sales Management</span>
+
+            </a>
+
+            <a href="/sales/analytics"
+               class="quick-link blue">
+
+                <span>📈</span>
+                <span>Sales Analytics</span>
+
+            </a>
+
+            <a href="/tasks"
+               class="quick-link purple">
+
+                <span>✅</span>
+                <span>Task Management</span>
+
+            </a>
+
+            <a href="/tasks/scheduler"
+               class="quick-link amber">
+
+                <span>📅</span>
+                <span>Task Scheduler</span>
+
+            </a>
+
+            <a href="/employees"
+               class="quick-link green">
+
+                <span>👤</span>
+                <span>Employee Management</span>
+
+            </a>
+
+            <a href="/products"
+               class="quick-link blue">
+
+                <span>📦</span>
+                <span>Products</span>
+
+            </a>
+
+        </div>
+
+    </div>
+
+}
+
+@code {
+
+    private bool loading = true;
+
+    private string userName = "";
+
+    private decimal totalRevenue;
+
+    private TaskStatistics? stats;
+
+    private List<MonthlySalesTrend> monthlySales = new();
+
+    private List<TopEmployee> topEmployees = new();
+
+    private List<RegionSale> regionSales = new();
+
+    private List<object> taskChartData = new();
+
+    protected override async Task OnInitializedAsync()
+    {
+        var user = await AuthState.GetCurrentUserAsync();
+
+        userName = user?.FullName ?? "User";
+
+        await LoadData();
+    }
+
+    private async Task LoadData()
+    {
+        loading = true;
+
+        try
+        {
+            // API CALLS
+            var revenueTask =
+                SalesService.GetTotalRevenueAsync();
+
+            var statsTask =
+                TaskService.GetStatisticsAsync();
+
+            var monthlyTask =
+                SalesService.GetMonthlySalesTrendAsync(
+                    DateTime.Now.Year);
+
+            var topTask =
+                SalesService.GetTopEmployeesAsync(5);
+
+            var regionTask =
+                SalesService.GetSalesByRegionAsync();
+
+            await Task.WhenAll(
+                revenueTask,
+                statsTask,
+                monthlyTask,
+                topTask,
+                regionTask
+            );
+
+            // TOTAL REVENUE
+            totalRevenue = revenueTask.Result;
+
+            // TASK STATS
+            stats = statsTask.Result;
+
+            // MONTHLY SALES FIX
+            monthlySales = monthlyTask.Result?
+                .Where(x =>
+                    x != null &&
+                    x.Month >= 1 &&
+                    x.Month <= 12)
+                .OrderBy(x => x.Month)
+                .Select(x => new MonthlySalesTrend
+                {
+                    Month = x.Month,
+                    Revenue = x.Revenue,
+                    Count = x.Count
+                })
+                .ToList()
+
+                ?? new List<MonthlySalesTrend>();
+
+            // TOP EMPLOYEES FIX
+            topEmployees = topTask.Result?
+                .Where(x =>
+                    x != null &&
+                    !string.IsNullOrWhiteSpace(
+                        x.EmployeeName))
+                .ToList()
+
+                ?? new List<TopEmployee>();
+
+            // REGION SALES FIX
+            regionSales = regionTask.Result?
+                .Where(x =>
+                    x != null &&
+                    !string.IsNullOrWhiteSpace(
+                        x.Region))
+                .Select(x => new RegionSale
+                {
+                    Region = x.Region,
+                    Total = x.Total,
+                    Count = x.Count
+                })
+                .ToList()
+
+                ?? new List<RegionSale>();
+
+            // TASK CHART
+            taskChartData = new List<object>
+        {
+            new
+            {
+                Status = "Completed",
+                Count = stats?.Completed ?? 0
+            },
+
+            new
+            {
+                Status = "Pending",
+                Count = stats?.Pending ?? 0
+            },
+
+            new
+            {
+                Status = "In Progress",
+                Count = stats?.InProgress ?? 0
+            },
+
+            new
+            {
+                Status = "Overdue",
+                Count = stats?.Overdue ?? 0
+            }
+        };
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine(ex.Message);
+
+            monthlySales = new();
+            topEmployees = new();
+            regionSales = new();
+        }
+        finally
+        {
+            loading = false;
+
+            StateHasChanged();
+        }
+    }
+
+    private int GetPct(int value, int total)
+    {
+        if (total <= 0)
+            return 0;
+
+        return (int)((double)value / total * 100);
+    }
+}

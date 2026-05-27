@@ -1,0 +1,368 @@
+﻿@* Week 9 Day 2 - Login Page *@
+@page "/login"
+@layout EmptyLayout
+@inject IAuthClientService AuthService
+@inject IJSRuntime JS
+@inject NavigationManager Nav
+@inject AuthStateProvider AuthState
+
+<div class="auth-page">
+    <div class="auth-left">
+        <div class="auth-left-content">
+            <div class="auth-logo-big">📊</div>
+
+            <h1>Task & Sales<br />Management System</h1>
+
+            <p>
+                Manage your tasks, sales records,
+                employees and analytics — all in one place.
+            </p>
+
+            <div class="auth-features">
+                <div class="auth-feature">
+                    ✅ Task Management & Scheduler
+                </div>
+
+                <div class="auth-feature">
+                    💰 Sales Records & Analytics
+                </div>
+
+                <div class="auth-feature">
+                    👥 Employee Management
+                </div>
+
+                <div class="auth-feature">
+                    📊 Real-time Dashboard
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="auth-right">
+        <div class="auth-card">
+
+            <div class="auth-card-header">
+                <h2>Welcome back</h2>
+
+                <p>
+                    Sign in to your account to continue
+                </p>
+            </div>
+
+            @if (!string.IsNullOrEmpty(error))
+            {
+                <div class="alert alert-danger">
+                    ⚠️ @error
+                </div>
+            }
+
+            @if (isRateLimited)
+            {
+                <div style="
+                    margin-top:15px;
+                    padding:12px;
+                    border-radius:10px;
+                    background:#332200;
+                    color:#ffcc00;
+                    font-weight:bold;
+                    text-align:center;
+                    border:1px solid #ffcc00;">
+
+                    ⏳ Sign In disabled.
+                    Try again in
+                    <strong>@remainingSeconds</strong>
+                    seconds
+
+                </div>
+            }
+
+            <EditForm Model="@model"
+                      OnValidSubmit="HandleLogin">
+
+                <div class="form-group">
+
+                    <label class="form-label" for="email">
+                        Email Address
+                    </label>
+
+                    <InputText id="email"
+                               @bind-Value="model.Email"
+                               class="form-input"
+                               placeholder="admin@tasksales.com"
+                               autocomplete="email" />
+                </div>
+
+                <div class="form-group">
+
+                    <label class="form-label" for="password">
+                        Password
+                    </label>
+
+                    <InputText id="password"
+                               @bind-Value="model.Password"
+                               type="password"
+                               class="form-input"
+                               placeholder="Enter your password"
+                               autocomplete="current-password" />
+                </div>
+
+                <button type="submit"
+                        class="btn btn-primary btn-full"
+                        disabled="@isRateLimited">
+
+                    @if (isRateLimited)
+                    {
+                        <span>
+                            Try again in @remainingSeconds s
+                        </span>
+                    }
+                    else if (loading)
+                    {
+                        <span>
+                            Signing in...
+                        </span>
+                    }
+                    else
+                    {
+                        <span>
+                            Sign In
+                        </span>
+                    }
+
+                </button>
+
+                @if (isRateLimited)
+                {
+                    <div style="
+                        margin-top:10px;
+                        color:#ffcc00;
+                        text-align:center;
+                        font-weight:bold;
+                        font-size:18px;">
+
+                        ⏳ Try again in
+                        <strong>@remainingSeconds</strong>
+                        seconds
+
+                    </div>
+                }
+
+            </EditForm>
+
+            <div class="auth-divider">
+                <span>or</span>
+            </div>
+
+            <a href="/register"
+               class="btn btn-ghost btn-full">
+                Create new account
+            </a>
+
+            <div class="demo-box">
+
+                <div class="demo-title">
+                    🔑 Demo Credentials
+                </div>
+
+                <div class="demo-row">
+                    <span>Admin:</span>
+
+                    <code>
+                        admin@tasksales.com / Admin@123456
+                    </code>
+                </div>
+
+            </div>
+
+        </div>
+    </div>
+</div>
+
+@code {
+
+    private LoginModel model = new();
+
+    private string error = "";
+
+    private bool loading = false;
+
+    private bool isRateLimited = false;
+
+    private int remainingSeconds = 0;
+
+    private System.Threading.Timer? timer;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var state =
+            await AuthState.GetAuthenticationStateAsync();
+
+        if (state.User.Identity?.IsAuthenticated == true)
+        {
+            Nav.NavigateTo("/");
+        }
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+    //     await JS.InvokeVoidAsync(
+    // "localStorage.removeItem",
+    // "rateLimitEndTime");
+        if (firstRender)
+        {
+            var savedEndTime =
+                await JS.InvokeAsync<string>(
+                    "localStorage.getItem",
+                    "rateLimitEndTime");
+
+            if (!string.IsNullOrEmpty(savedEndTime))
+            {
+                if (DateTime.TryParse(
+                    savedEndTime,
+                    out DateTime endTime))
+                {
+                    var secondsLeft =
+                        (int)(endTime - DateTime.UtcNow)
+                        .TotalSeconds;
+
+                    if (secondsLeft > 0)
+                    {
+                        remainingSeconds = secondsLeft;
+
+                        isRateLimited = true;
+
+                        error = "Too many requests";
+
+                        StartTimer();
+
+                        await InvokeAsync(StateHasChanged);
+                    }
+                    else
+                    {
+                        isRateLimited = false;
+
+                        remainingSeconds = 0;
+
+                        await JS.InvokeVoidAsync(
+                            "localStorage.removeItem",
+                            "rateLimitEndTime");
+
+                        await InvokeAsync(StateHasChanged);
+                    }
+                }
+            }
+        }
+    }
+
+    private async Task HandleLogin()
+    {
+        try
+        {
+            loading = true;
+
+            error = "";
+
+            var (success, message) =
+                await AuthService.LoginAsync(model);
+
+            if (success)
+            {
+                await JS.InvokeVoidAsync(
+                    "localStorage.removeItem",
+                    "rateLimitEndTime");
+
+                Nav.NavigateTo("/", true);
+            }
+            else
+            {
+                error = message;
+
+                if (message.Contains("Too many requests"))
+                {
+                    isRateLimited = true;
+
+                    remainingSeconds = 120;
+
+                    var endTime =
+                        DateTime.UtcNow.AddSeconds(120);
+
+                    await JS.InvokeVoidAsync(
+                        "localStorage.setItem",
+                        "rateLimitEndTime",
+                        endTime.ToString("O"));
+
+                    StartTimer();
+
+                    await InvokeAsync(StateHasChanged);
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            loading = false;
+
+            isRateLimited = false;
+
+            error = ex.Message;
+
+            await InvokeAsync(StateHasChanged);
+        }
+        finally
+        {
+            loading = false;
+
+            await InvokeAsync(StateHasChanged);
+        }
+    }
+
+    private void StartTimer()
+    {
+        timer?.Dispose();
+
+        timer = new System.Threading.Timer(async _ =>
+        {
+            try
+            {
+                if (remainingSeconds > 0)
+                {
+                    remainingSeconds--;
+
+                    await InvokeAsync(() =>
+                    {
+                        StateHasChanged();
+                    });
+                }
+                else
+                {
+                    timer?.Dispose();
+
+                    remainingSeconds = 0;
+
+                    isRateLimited = false;
+
+                    loading = false;
+
+                    error = "";
+
+                    await JS.InvokeVoidAsync(
+                        "localStorage.removeItem",
+                        "rateLimitEndTime");
+
+                    await InvokeAsync(() =>
+                    {
+                        StateHasChanged();
+                    });
+                }
+            }
+            catch
+            {
+            }
+
+        }, null, 1000, 1000);
+    }
+
+    public void Dispose()
+    {
+        timer?.Dispose();
+    }
+}

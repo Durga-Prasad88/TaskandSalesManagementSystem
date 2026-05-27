@@ -1,0 +1,167 @@
+﻿@* Week 9 Day 1 - User Role Management (Admin Only) - matches your AssignRoleAsync *@
+@page "/users"
+@attribute [Authorize(Roles = "Admin")]
+@inject IAuthClientService AuthService
+
+<PageTitle>User Role Management</PageTitle>
+
+<div class="page-top">
+    <div>
+        <h1 class="page-heading">🔐 User Role Management</h1>
+        <p class="page-sub">Manage user accounts and assign roles</p>
+    </div>
+</div>
+
+@if (loading)
+{
+    <LoadingSpinner />
+}
+else
+{
+    <div class="table-panel">
+        <div class="table-panel-header">
+            <h3>All Users — @users.Count accounts</h3>
+        </div>
+        <table class="data-table">
+            <thead>
+                <tr>
+                    <th>Name</th>
+                    <th>Email</th>
+                    <th>Current Role</th>
+                    <th>Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var u in users)
+                {
+                    <tr>
+                        <td><strong>@u.FullName</strong></td>
+                        <td>@u.Email</td>
+                        <td>
+                            @foreach (var r in u.Roles)
+                            {
+                                <span class="tag @GetRoleClass(r)">@r</span>
+                            }
+                        </td>
+                        <td>
+                            @if (!u.Roles.Contains("Admin"))
+                            {
+                                <button class="btn btn-primary-sm"
+                                        @onclick="() => OpenAssign(u)">
+                                    Assign Role
+                                </button>
+                            }
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+}
+
+<!-- Role Assignment Modal -->
+@if (showForm && selectedUser != null)
+{
+    <div class="overlay">
+        <div class="modal-panel">
+            <div class="modal-panel-header">
+                <h3>🔐 Assign Role to @selectedUser.FullName</h3>
+                <button class="close-btn" @onclick="CloseForm">✕</button>
+            </div>
+            <div class="modal-panel-body">
+                <div class="form-group">
+                    <label class="form-label">Select Role *</label>
+                    <select class="form-select" @bind="roleModel.Role">
+                        <option value="User">User (read-only)</option>
+                        <option value="Employee">Employee (can be assigned tasks)</option>
+                        <option value="Admin">Admin (full access)</option>
+                    </select>
+                </div>
+
+                @if (roleModel.Role == "Employee")
+                {
+                    <div class="alert alert-info">
+                        ℹ️ Assigning Employee role will create an employee record.
+                    </div>
+                    <div class="form-row-2">
+                        <div class="form-group">
+                            <label class="form-label">Department *</label>
+                            <InputSelect @bind-Value="roleModel.Department" class="form-select">
+                                <option value="">Select...</option>
+                                <option>IT</option>
+                                <option>Sales</option>
+                                <option>HR</option>
+                                <option>Finance</option>
+                                <option>Operations</option>
+                            </InputSelect>
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label">Position *</label>
+                            <input class="form-input" @bind="roleModel.Position" />
+                        </div>
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label">Salary (₹/month)</label>
+                        <input type="number" class="form-input" @bind="roleModel.Salary" />
+                    </div>
+                }
+
+                @if (!string.IsNullOrEmpty(msg))
+                {
+                    <div class="alert @(success ? "alert-success" : "alert-danger")">@msg</div>
+                }
+
+                <div class="modal-panel-footer">
+                    <button class="btn btn-ghost" @onclick="CloseForm">Cancel</button>
+                    <button class="btn btn-primary" @onclick="AssignRole" disabled="@saving">
+                        @(saving ? "Assigning..." : "Assign Role")
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    private List<UserResponse> users = new();
+    private UserResponse? selectedUser;
+    private RoleAssignmentModel roleModel = new();
+    private bool loading, showForm, saving, success;
+    private string msg = "";
+
+    protected override async Task OnInitializedAsync() => await LoadUsers();
+
+    private async Task LoadUsers()
+    {
+        loading = true;
+        users = await AuthService.GetAllUsersAsync() ?? new();
+        loading = false;
+    }
+
+    private void OpenAssign(UserResponse u)
+    {
+        selectedUser = u;
+        roleModel = new RoleAssignmentModel { UserId = u.Id, Role = "User" };
+        msg = ""; success = false;
+        showForm = true;
+    }
+
+    private async Task AssignRole()
+    {
+        saving = true; msg = "";
+        roleModel.UserId = selectedUser!.Id;
+        var ok = await AuthService.AssignRoleAsync(roleModel);
+        success = ok;
+        msg = ok ? "✅ Role assigned successfully!" : "❌ Failed to assign role.";
+        if (ok) await LoadUsers();
+        saving = false;
+    }
+
+    private void CloseForm() { showForm = false; msg = ""; }
+    private string GetRoleClass(string r) => r switch
+    {
+        "Admin" => "tag-red",
+        "Employee" => "tag-blue",
+        _ => "tag-gray"
+    };
+}

@@ -1,0 +1,212 @@
+﻿@* Week 9 Day 3 - Dedicated Sales Analytics Page *@
+@page "/sales/analytics"
+@attribute [Authorize(Roles = "Admin,Employee")]
+@inject ISalesClientService SalesService
+
+<PageTitle>Sales Analytics</PageTitle>
+
+<div class="page-top">
+    <div>
+        <h1 class="page-heading">📈 Sales Analytics</h1>
+        <p class="page-sub">Detailed sales performance insights and trends</p>
+    </div>
+    <select class="form-select-sm" style="width:120px"
+            @bind="year" @bind:after="Load">
+        <option>2024</option>
+        <option>2025</option>
+        <option>2026</option>
+    </select>
+</div>
+
+@if (loading)
+{
+    <LoadingSpinner Message="Loading analytics..." />
+}
+else
+{
+    <div class="kpi-grid">
+        <StatCard Label="Total Revenue" Value="@($"₹{totalRevenue:N0}")"
+                  Icon="💰" Color="#10b981" />
+        <StatCard Label="Peak Month" Value="@peakMonth" Icon="🏆" Color="#4f46e5" />
+        <StatCard Label="Top Region" Value="@topRegion" Icon="🗺️" Color="#f59e0b" />
+        <StatCard Label="Total Orders" Value="@totalOrders.ToString()" Icon="📦" Color="#06b6d4" />
+    </div>
+
+    <div class="chart-panel-full">
+        <div class="chart-panel-header">
+            <h3>📊 Monthly Revenue & Order Volume — @year</h3>
+        </div>
+        @if (monthlySales?.Any() == true)
+        {
+            <!-- Week 9 Day 3 - Dual-axis sales trend chart -->
+            <SfChart Height="350px">
+                <ChartPrimaryXAxis ValueType="Syncfusion.Blazor.Charts.ValueType.Category"
+                                   Title="Month" />
+                <ChartPrimaryYAxis LabelFormat="₹{value}" Title="Revenue" />
+                <ChartAxes>
+                    <ChartAxis Name="ordersAxis" OpposedPosition="true"
+                               Title="Orders" />
+                </ChartAxes>
+                <ChartSeriesCollection>
+                    <ChartSeries DataSource="@monthlySales" XName="@nameof(MonthlySalesTrend.MonthName)"
+                                 YName="Revenue" Type="ChartSeriesType.SplineArea"
+                                 Fill="#4f46e520" Name="Revenue" Width="2">
+                        <ChartSeriesBorder Color="#4f46e5" Width="2" />
+                        <ChartMarker Visible="true" Height="7" Width="7" />
+                    </ChartSeries>
+                    <ChartSeries DataSource="@monthlySales" XName="MonthName"
+                                 YName="Count" Type="ChartSeriesType.Column"
+                                 YAxisName="ordersAxis" Fill="#10b98150"
+                                 Name="Orders" Width="2">
+                        <ChartSeriesBorder Color="#10b981" Width="1" />
+                    </ChartSeries>
+                </ChartSeriesCollection>
+                <ChartLegendSettings Visible="true" />
+                <ChartTooltipSettings Enable="true" Shared="true" />
+            </SfChart>
+        }
+        else
+        {
+            <div class="chart-empty large">
+                No sales data for @year. Add sales records to see analytics.
+            </div>
+        }
+    </div>
+
+    <div class="charts-grid-2">
+        <div class="chart-panel">
+            <div class="chart-panel-header"><h3>🗺️ Revenue by Region</h3></div>
+            @if (regionSales?.Any() == true)
+            {
+                <SfAccumulationChart Height="300px" EnableSmartLabels="true">
+                    <AccumulationChartSeriesCollection>
+                        <AccumulationChartSeries DataSource="@regionSales"
+                                                 XName="@nameof(RegionSale.Region)" YName="Total"
+                                                 Explode="true" ExplodeOffset="10%">
+                            <AccumulationDataLabelSettings Visible="true"
+                                                           Position="AccumulationLabelPosition.Outside">
+                            </AccumulationDataLabelSettings>
+                        </AccumulationChartSeries>
+                    </AccumulationChartSeriesCollection>
+                    <AccumulationChartTooltipSettings Enable="true"
+                                                      Format="${point.x}: ₹${point.y}" />
+                    <AccumulationChartLegendSettings Visible="true"
+                                                     Position="LegendPosition.Bottom" />
+                </SfAccumulationChart>
+            }
+        </div>
+
+        <div class="chart-panel">
+            <div class="chart-panel-header"><h3>🏆 Top Performers</h3></div>
+            @if (topEmployees?.Any() == true)
+            {
+                <SfChart Height="300px">
+                    <ChartPrimaryXAxis ValueType="Syncfusion.Blazor.Charts.ValueType.Category" />
+                    <ChartPrimaryYAxis LabelFormat="₹{value}" />
+                    <ChartSeriesCollection>
+                        <ChartSeries DataSource="@topEmployees"
+                                     XName="@nameof(TopEmployee.EmployeeName)"
+                                     YName="@nameof(TopEmployee.TotalSales)"
+                                     Type="ChartSeriesType.Bar"
+                                     Fill="#4f46e5">
+                        </ChartSeries>
+                    </ChartSeriesCollection>
+                    <ChartTooltipSettings Enable="true" />
+                </SfChart>
+            }
+        </div>
+    </div>
+
+    <!-- Leaderboard Table -->
+    @if (topEmployees?.Any() == true)
+    {
+        <div class="table-panel">
+            <div class="table-panel-header"><h3>🏅 Sales Leaderboard</h3></div>
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>Rank</th>
+                        <th>Employee</th>
+                        <th>Total Sales</th>
+                        <th>Orders</th>
+                        <th>Avg per Order</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @{
+                        int rank = 1;
+                    }
+                    @foreach (var e in topEmployees)
+                    {
+                        <tr>
+                            <td>
+                                <span class="rank-badge rank-@rank">
+                                    @(rank == 1 ? "🥇" : rank == 2 ? "🥈" : rank == 3 ? "🥉" : $"#{rank}")
+                                </span>
+                            </td>
+                            <td><strong>@e.EmployeeName</strong></td>
+                            <td class="text-green">₹@e.TotalSales.ToString("N0")</td>
+                            <td>@e.SalesCount</td>
+                            <td>₹@(e.SalesCount > 0 ? (e.TotalSales / e.SalesCount).ToString("N0") : "0")</td>
+                        </tr>
+                        rank++;
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+}
+
+@code {
+    private bool loading = true;
+    private int year = DateTime.Now.Year;
+    private decimal totalRevenue;
+    private int totalOrders;
+    private string peakMonth = "—";
+    private string topRegion = "—";
+    private List<MonthlySalesTrend>? monthlySales;
+    private List<RegionSale>? regionSales;
+    private List<TopEmployee>? topEmployees;
+
+    protected override async Task OnInitializedAsync() => await Load();
+
+    private async Task Load()
+    {
+        loading = true;
+        try
+        {
+            var t1 = SalesService.GetMonthlySalesTrendAsync(year);
+            var t2 = SalesService.GetSalesByRegionAsync();
+            var t3 = SalesService.GetTopEmployeesAsync(10);
+            var t4 = SalesService.GetTotalRevenueAsync(
+                new DateTime(year, 1, 1), new DateTime(year, 12, 31));
+
+            await Task.WhenAll(t1, t2, t3, t4);
+            totalRevenue = t4.Result;
+
+            monthlySales = (t1.Result ?? new List<MonthlySalesTrend>())
+    .Where(x => x != null && x.Month > 0 && x.Month <= 12)
+    .ToList();
+
+            regionSales = (t2.Result ?? new List<RegionSale>())
+                .Where(x => x != null &&
+                       !string.IsNullOrWhiteSpace(x.Region))
+                .ToList();
+
+            topEmployees = (t3.Result ?? new List<TopEmployee>())
+    .Where(x => x != null &&
+           !string.IsNullOrWhiteSpace(x.EmployeeName))
+    .ToList();
+            if (monthlySales?.Any() == true)
+            {
+                totalOrders = monthlySales.Sum(m => m.Count);
+                var peak = monthlySales.OrderByDescending(m => m.Revenue).First();
+                peakMonth = peak.MonthName;
+            }
+
+            if (regionSales?.Any() == true)
+                topRegion = regionSales.OrderByDescending(r => r.Total).First().Region;
+        }
+        finally { loading = false; }
+    }
+}

@@ -1,0 +1,336 @@
+﻿@* Week 9 Day 3 - Advanced Analytics Dashboard with Syncfusion Charts *@
+@page "/analytics"
+@attribute [Authorize(Roles = "Admin,Manager")]
+
+@inject ISalesClientService SalesService
+@inject ITaskClientService TaskService
+@inject IEmployeeClientService EmployeeService
+
+<PageTitle>Analytics</PageTitle>
+
+<div class="page-header">
+    <h2>📈 Analytics Dashboard</h2>
+
+    <div class="year-selector">
+        <label>Year:</label>
+
+        <select class="form-select"
+                @bind="selectedYear"
+                @bind:after="async () => await LoadAnalytics()">
+
+            <option value="2024">2024</option>
+            <option value="2025">2025</option>
+            <option value="2026">2026</option>
+
+        </select>
+    </div>
+</div>
+
+@if (isLoading)
+{
+    <LoadingSpinner Message="Loading analytics..." />
+}
+else
+{
+    <!-- Revenue Cards -->
+    <div class="stats-row">
+
+        <StatCard Label="Total Revenue"
+                  Value="@($"₹{totalRevenue:N0}")"
+                  Icon="💰"
+                  Color="#10b981" />
+
+        <StatCard Label="Peak Month"
+                  Value="@peakMonth"
+                  Icon="📅"
+                  Color="#4f46e5" />
+
+        <StatCard Label="Top Region"
+                  Value="@topRegion"
+                  Icon="🗺️"
+                  Color="#f59e0b" />
+
+        <StatCard Label="Completion Rate"
+                  Value="@($"{completionRate:F1}%")"
+                  Icon="✅"
+                  Color="#06b6d4" />
+
+    </div>
+
+    <!-- Revenue Trend -->
+    <div class="charts-row">
+
+        <div class="chart-card chart-wide">
+
+            <div class="chart-title">
+                📊 Revenue Trend @selectedYear
+            </div>
+
+            <SfChart>
+
+                <ChartPrimaryXAxis ValueType="Syncfusion.Blazor.Charts.ValueType.Category"
+                                   Title="Month" />
+
+                <ChartPrimaryYAxis Title="Revenue (₹)" />
+
+                <ChartSeriesCollection>
+
+                    <ChartSeries DataSource="@monthlySales"
+                                 XName="MonthName"
+                                 YName="Revenue"
+                                 Type="ChartSeriesType.Line"
+                                 Fill="#4f46e5"
+                                 Width="3"
+                                 Name="Revenue">
+
+                        <ChartMarker Visible="true"
+                                     Height="8"
+                                     Width="8" />
+
+                    </ChartSeries>
+
+                    <ChartSeries DataSource="@monthlySales"
+                                 XName="MonthName"
+                                 YName="Count"
+                                 Type="ChartSeriesType.Column"
+                                 Opacity="0.5"
+                                 Fill="#10b981"
+                                 Name="Orders">
+                    </ChartSeries>
+
+                </ChartSeriesCollection>
+
+                <ChartLegendSettings Visible="true" />
+                <ChartTooltipSettings Enable="true"
+                                      Shared="true" />
+
+            </SfChart>
+
+        </div>
+    </div>
+
+    <!-- Region + Performance -->
+    <div class="charts-row">
+
+        <!-- Region Chart -->
+        <div class="chart-card">
+
+            <div class="chart-title">
+                🗺️ Revenue by Region
+            </div>
+
+            <SfAccumulationChart EnableSmartLabels="true">
+
+                <AccumulationChartSeriesCollection>
+
+                    <AccumulationChartSeries DataSource="@regionSales"
+                                             XName="Region"
+                                             YName="Total"
+                                             InnerRadius="50%"
+                                             Radius="80%"
+                                             Explode="true"
+                                             ExplodeOffset="10%">
+
+                        <AccumulationDataLabelSettings Visible="true"
+                                                       Position="AccumulationLabelPosition.Outside">
+
+                            <AccumulationChartDataLabelFont Size="12px" />
+
+                        </AccumulationDataLabelSettings>
+
+                    </AccumulationChartSeries>
+
+                </AccumulationChartSeriesCollection>
+
+                <AccumulationChartTooltipSettings Enable="true" />
+                <AccumulationChartLegendSettings Visible="true" />
+
+            </SfAccumulationChart>
+
+        </div>
+
+        <!-- Employee Performance -->
+        <div class="chart-card">
+
+            <div class="chart-title">
+                🏆 Employee Performance
+            </div>
+
+            <SfChart>
+
+                <ChartPrimaryXAxis ValueType="Syncfusion.Blazor.Charts.ValueType.Category"
+                                   LabelRotation="-30" />
+
+                <ChartPrimaryYAxis Title="Sales Amount (₹)" />
+
+                <ChartSeriesCollection>
+
+                    <ChartSeries DataSource="@topEmployees"
+                                 XName="EmployeeName"
+                                 YName="TotalSales"
+                                 Type="ChartSeriesType.Bar"
+                                 Fill="#4f46e5">
+
+                        <ChartMarker>
+
+                            <ChartDataLabel Visible="true"
+                                            Position="Syncfusion.Blazor.Charts.LabelPosition.Top" />
+
+                        </ChartMarker>
+
+                    </ChartSeries>
+
+                </ChartSeriesCollection>
+
+                <ChartTooltipSettings Enable="true" />
+
+            </SfChart>
+
+        </div>
+
+    </div>
+
+    <!-- Employees Grid -->
+    <div class="card mt-4">
+
+        <div class="card-header">
+            🏆 Top Employees Leaderboard
+        </div>
+
+        <div class="card-body">
+
+            <SfGrid DataSource="@topEmployees"
+                    AllowSorting="true">
+
+                <GridColumns>
+
+                    <GridColumn HeaderText="#"
+                                Width="60">
+
+                        <Template Context="item">
+
+                            @{
+                                var employee = item as TopEmployee;
+
+                                var idx = employee != null
+                                    ? topEmployees.IndexOf(employee) + 1
+                                    : 0;
+
+                                var medal = idx switch
+                                {
+                                    1 => "🥇",
+                                    2 => "🥈",
+                                    3 => "🥉",
+                                    _ => idx.ToString()
+                                };
+                            }
+
+                            @medal
+
+                        </Template>
+
+                    </GridColumn>
+
+                    <GridColumn Field="@nameof(TopEmployee.EmployeeName)"
+                                HeaderText="Customer" />
+
+                    <GridColumn Field="@nameof(TopEmployee.TotalSales)"
+                                HeaderText="Revenue"
+                                Format="C2" />
+
+                    <GridColumn Field="@nameof(TopEmployee.SalesCount)"
+                                HeaderText="# Sales" />
+
+                </GridColumns>
+
+            </SfGrid>
+
+        </div>
+
+    </div>
+}
+
+@code {
+
+    private bool isLoading = true;
+
+    private int selectedYear = DateTime.Now.Year;
+
+    private decimal totalRevenue;
+
+    private string peakMonth = "-";
+
+    private string topRegion = "-";
+
+    private double completionRate;
+
+    private List<MonthlySalesTrend>? monthlySales;
+
+    private List<RegionSale>? regionSales;
+
+    private List<TopEmployee> topEmployees = new();
+
+    private TaskStatistics taskStats = new();
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadAnalytics();
+    }
+
+    private async Task LoadAnalytics()
+    {
+        isLoading = true;
+
+        try
+        {
+            monthlySales =
+                await SalesService.GetMonthlySalesTrendAsync(selectedYear);
+
+            regionSales =
+                await SalesService.GetSalesByRegionAsync();
+
+            topEmployees =
+                await SalesService.GetTopEmployeesAsync(10);
+
+            taskStats =
+                await TaskService.GetStatisticsAsync()
+                ?? new TaskStatistics();
+
+            totalRevenue =
+                await SalesService.GetTotalRevenueAsync(
+                    new DateTime(selectedYear, 1, 1),
+                    new DateTime(selectedYear, 12, 31)
+                );
+
+            if (monthlySales != null && monthlySales.Any())
+            {
+                var peak =
+                    monthlySales
+                    .OrderByDescending(m => m.Revenue)
+                    .First();
+
+                peakMonth = peak.MonthName;
+            }
+
+            if (regionSales != null && regionSales.Any())
+            {
+                topRegion =
+                    regionSales
+                    .OrderByDescending(r => r.Total)
+                    .First()
+                    .Region;
+            }
+
+            if (taskStats.Total > 0)
+            {
+                completionRate =
+                    (taskStats.Completed * 100.0)
+                    / taskStats.Total;
+            }
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+}

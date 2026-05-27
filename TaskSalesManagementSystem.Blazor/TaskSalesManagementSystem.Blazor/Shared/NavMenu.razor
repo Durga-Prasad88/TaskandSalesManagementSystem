@@ -1,0 +1,222 @@
+﻿@* Week 9 Day 1 - Modern Sidebar Navigation *@
+@inject NavigationManager Nav
+@inject AuthStateProvider AuthState
+@inject IAuthClientService AuthService
+
+<div class="mobile-nav-toggle">
+    <button @onclick="ToggleMobile" class="mobile-menu-btn">
+        @(mobileOpen ? "✕" : "☰") Menu
+    </button>
+</div>
+
+<aside class="sidebar @(collapsed ? "collapsed" : "") @(mobileOpen ? "mobile-open" : "")">
+
+    <div class="sidebar-brand">
+        <div class="brand-icon">📊</div>
+        @if (!collapsed)
+        {
+            <div class="brand-text">
+                <div class="brand-name">TSM System</div>
+                <div class="brand-sub">Management Portal</div>
+            </div>
+        }
+        <button class="sidebar-collapse-btn" @onclick="ToggleCollapse"
+                title="@(collapsed ? "Expand" : "Collapse")">
+            @(collapsed ? "▶" : "◀")
+        </button>
+    </div>
+
+    <AuthorizeView Context="navCtx">
+        <Authorized>
+            <nav class="sidebar-nav">
+
+                <div class="nav-section-label">@(!collapsed ? "MAIN" : "—")</div>
+
+                <NavLink href="/" Match="NavLinkMatch.All"
+                         class="nav-link" @onclick="CloseMobile">
+                    <span class="nav-icon">🏠</span>
+                    @if (!collapsed)
+                    {
+                        <span class="nav-text">Dashboard</span>
+                    }
+                </NavLink>
+
+                <div class="nav-section-label">@(!collapsed ? "SALES" : "—")</div>
+
+                <NavLink href="/sales" class="nav-link" @onclick="CloseMobile">
+                    <span class="nav-icon">💰</span>
+                    @if (!collapsed)
+                    {
+                        <span class="nav-text">Sales Records</span>
+                    }
+                </NavLink>
+
+                <NavLink href="/sales/analytics" class="nav-link" @onclick="CloseMobile">
+                    <span class="nav-icon">📈</span>
+                    @if (!collapsed)
+                    {
+                        <span class="nav-text">Sales Analytics</span>
+                    }
+                </NavLink>
+
+                <div class="nav-section-label">@(!collapsed ? "TASKS" : "—")</div>
+
+                <NavLink href="/tasks" class="nav-link" @onclick="CloseMobile">
+                    <span class="nav-icon">✅</span>
+                    @if (!collapsed)
+                    {
+                        <span class="nav-text">Task List</span>
+                    }
+                </NavLink>
+
+                <NavLink href="/tasks/scheduler" class="nav-link" @onclick="CloseMobile">
+                    <span class="nav-icon">📅</span>
+                    @if (!collapsed)
+                    {
+                        <span class="nav-text">Scheduler</span>
+                    }
+                </NavLink>
+
+                <NavLink href="/products" class="nav-link" @onclick="CloseMobile">
+                    <span class="nav-icon">📦</span>
+                    @if (!collapsed)
+                    {
+                        <span class="nav-text">Products</span>
+                    }
+                </NavLink>
+
+                <AuthorizeView Roles="Admin" Context="adminNavCtx">
+                    <Authorized>
+                        <div class="nav-section-label">@(!collapsed ? "ADMIN" : "—")</div>
+
+                        <NavLink href="/employees" class="nav-link" @onclick="CloseMobile">
+                            <span class="nav-icon">👥</span>
+                            @if (!collapsed)
+                            {
+                                <span class="nav-text">Employees</span>
+                            }
+                        </NavLink>
+
+                        <NavLink href="/users" class="nav-link" @onclick="CloseMobile">
+                            <span class="nav-icon">🔐</span>
+                            @if (!collapsed)
+                            {
+                                <span class="nav-text">User Roles</span>
+                            }
+                        </NavLink>
+
+                        <NavLink href="/logs" class="nav-link" @onclick="CloseMobile">
+                            <span class="nav-icon">📋</span>
+                            @if (!collapsed)
+                            {
+                                <span class="nav-text">System Logs</span>
+                            }
+                        </NavLink>
+                    </Authorized>
+                </AuthorizeView>
+
+            </nav>
+
+            <div class="sidebar-bottom">
+                @if (!collapsed && currentUser != null)
+                {
+                    <div class="sidebar-user-card">
+                        <div class="user-avatar-circle">@GetInitials()</div>
+                        <div class="user-details-sm">
+                            <div class="user-fullname">@currentUser.FullName</div>
+                            <div class="user-roles">@string.Join(", ", currentUser.Roles)</div>
+                        </div>
+                    </div>
+                }
+                else if (collapsed)
+                {
+                    <div class="collapsed-avatar" title="@currentUser?.FullName">
+                        @GetInitials()
+                    </div>
+                }
+                <button class="logout-btn @(collapsed ? "logout-collapsed" : "")"
+                        @onclick="Logout" title="Logout">
+                    <span class="logout-icon">🚪</span>
+                    @if (!collapsed)
+                    {
+                        <span>Logout</span>
+                    }
+                </button>
+            </div>
+        </Authorized>
+
+        <NotAuthorized>
+            <div class="sidebar-nav">
+                <NavLink href="/login" class="nav-link">
+                    <span class="nav-icon">🔑</span>
+                    @if (!collapsed)
+                    {
+                        <span class="nav-text">Sign In</span>
+                    }
+                </NavLink>
+            </div>
+        </NotAuthorized>
+    </AuthorizeView>
+</aside>
+
+@if (mobileOpen)
+{
+    <div class="mobile-backdrop" @onclick="CloseMobile"></div>
+}
+
+@code {
+    private bool collapsed = false;
+    private bool mobileOpen = false;
+    private UserInfo? currentUser;
+
+    protected override async Task OnInitializedAsync()
+        => currentUser = await AuthState.GetCurrentUserAsync();
+
+    private void ToggleCollapse()
+    {
+        collapsed = !collapsed;
+
+        if (collapsed)
+        {
+            mobileOpen = false;
+        }
+
+        StateHasChanged();
+    }
+
+    private void ToggleMobile()
+    {
+        mobileOpen = !mobileOpen;
+
+        if (mobileOpen)
+        {
+            collapsed = false;
+        }
+
+        StateHasChanged();
+    }
+
+    private void CloseMobile()
+    {
+        mobileOpen = false;
+
+        StateHasChanged();
+    }
+
+    private string GetInitials()
+    {
+        if (currentUser == null) return "?";
+        return string.Join("", currentUser.FullName
+            .Split(' ')
+            .Where(w => w.Length > 0)
+            .Select(w => w[0].ToString())
+            .Take(2))
+            .ToUpper();
+    }
+
+    private async Task Logout()
+    {
+        await AuthService.LogoutAsync();
+        Nav.NavigateTo("/login", true);
+    }
+}

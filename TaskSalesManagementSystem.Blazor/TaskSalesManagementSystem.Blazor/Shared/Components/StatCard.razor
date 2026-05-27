@@ -1,0 +1,21 @@
+﻿@* Week 9 Day 3 - Stat Card Component *@
+<div class="stat-card" style="--accent: @Color">
+    <div class="stat-card-icon">@Icon</div>
+    <div class="stat-card-body">
+        <div class="stat-card-value">@Value</div>
+        <div class="stat-card-label">@Label</div>
+        @if (!string.IsNullOrEmpty(SubText))
+        {
+            <div class="stat-card-sub">@SubText</div>
+        }
+    </div>
+    <div class="stat-card-accent"></div>
+</div>
+
+@code {
+    [Parameter] public string Label { get; set; } = "";
+    [Parameter] public string Value { get; set; } = "";
+    [Parameter] public string Icon { get; set; } = "📊";
+    [Parameter] public string Color { get; set; } = "#5b73ff";
+    [Parameter] public string SubText { get; set; } = "";
+}

@@ -1,0 +1,38 @@
+﻿@* Week 9 Day 1 - Main Layout with Sidebar *@
+@inherits LayoutComponentBase
+@inject AuthStateProvider AuthState
+@inject NavigationManager Nav
+@inject IAuthClientService AuthService
+
+<div class="app-wrapper">
+
+    <NavMenu />
+
+    <div class="main-wrapper">
+
+        <header class="top-header">
+            <div class="header-breadcrumb">
+                <span class="header-title">Task & Sales Management System</span>
+            </div>
+            <div class="header-actions">
+                <AuthorizeView Context="headerCtx">
+                    <Authorized>
+                        <span class="header-user">👤 @headerCtx.User.Identity?.Name</span>
+                    </Authorized>
+                </AuthorizeView>
+            </div>
+        </header>
+
+        <main class="page-content">
+            @Body
+        </main>
+
+    </div>
+</div>
+
+@code {
+    private UserInfo? currentUser;
+
+    protected override async Task OnInitializedAsync()
+        => currentUser = await AuthState.GetCurrentUserAsync();
+}

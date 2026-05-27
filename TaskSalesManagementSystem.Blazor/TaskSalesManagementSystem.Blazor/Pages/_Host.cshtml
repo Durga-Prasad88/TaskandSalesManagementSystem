@@ -1,0 +1,170 @@
+﻿@page "/"
+@using Microsoft.AspNetCore.Components.Web
+@namespace TaskSalesManagementSystem.Blazor.Pages
+@addTagHelper *, Microsoft.AspNetCore.Mvc.TagHelpers
+
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="description" content="Task & Sales Management System — Manage tasks, sales, and employees." />
+    <base href="~/" />
+    <title>TSM System</title>
+
+    <!-- Tabler Icons (before app styles so icons are ready) -->
+    <link rel="stylesheet"
+          href="https://cdn.jsdelivr.net/npm/@@tabler/icons-webfont@latest/tabler-icons.min.css" />
+    <!-- Bootstrap (Syncfusion theme dependency — keep, but load first so app.css wins) -->
+    <link rel="stylesheet" href="css/bootstrap/bootstrap.min.css" />
+
+    <!-- Syncfusion Theme -->
+    <link href="_content/Syncfusion.Blazor.Themes/bootstrap5.css" rel="stylesheet" />
+
+    <!-- App Styles (load last so they override Bootstrap + Syncfusion) -->
+    <link href="css/site.css" rel="stylesheet" />
+    <link href="css/app.css" rel="stylesheet" />
+    <link href="TaskSalesManagementSystem.Blazor.styles.css" rel="stylesheet" />
+
+    <link rel="icon" type="image/png" href="favicon.png" />
+
+    <component type="typeof(HeadOutlet)" render-mode="Server" />
+
+    <!-- Inline loading-screen styles: scoped here, removed once Blazor mounts -->
+    <style>
+            #app-loading {
+                position: fixed;
+                inset: 0;
+                background: #070b14;
+                display: flex;
+                flex-direction: column;
+                align-items: center;
+                justify-content: center;
+                z-index: 9999;
+                gap: 20px;
+                font-family: 'DM Sans', 'Segoe UI', system-ui, sans-serif;
+                transition: opacity .35s ease;
+            }
+
+                #app-loading.fade-out {
+                    opacity: 0;
+                    pointer-events: none;
+                }
+
+            .loading-brand {
+                display: flex;
+                align-items: center;
+                gap: 14px;
+            }
+
+            .loading-icon {
+                width: 48px;
+                height: 48px;
+                background: linear-gradient(135deg, #5b73ff, #7b8fff);
+                border-radius: 12px;
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                box-shadow: 0 0 28px rgba(91,115,255,0.35);
+            }
+
+                .loading-icon i {
+                    font-size: 24px;
+                    color: #fff;
+                }
+
+            .loading-name {
+                color: #e8edf5;
+                font-size: 20px;
+                font-weight: 700;
+                letter-spacing: -0.3px;
+            }
+
+            .loading-sub {
+                color: #4e607e;
+                font-size: 12px;
+                margin-top: 2px;
+                letter-spacing: 0.3px;
+            }
+
+            .loading-spinner {
+                width: 36px;
+                height: 36px;
+                border: 2.5px solid rgba(91,115,255,0.15);
+                border-top-color: #5b73ff;
+                border-radius: 50%;
+                animation: spin .75s linear infinite;
+            }
+
+            .loading-msg {
+                color: #4e607e;
+                font-size: 12px;
+                letter-spacing: 0.04em;
+            }
+            @@keyframes spin {
+                to {
+                    transform: rotate(360deg);
+                }
+            }
+    </style>
+</head>
+
+<body>
+
+    <!-- Loading screen — hidden once Blazor finishes mounting -->
+    <div id="app-loading">
+        <div class="loading-brand">
+            <div class="loading-icon">
+                <i class="ti ti-chart-bar"></i>
+            </div>
+            <div>
+                <div class="loading-name">TSM System</div>
+                <div class="loading-sub">Management Portal</div>
+            </div>
+        </div>
+        <div class="loading-spinner"></div>
+        <div class="loading-msg">Loading application…</div>
+    </div>
+
+    <component type="typeof(App)" render-mode="Server" />
+
+    <!-- Blazor error banner -->
+    <div id="blazor-error-ui">
+        <environment include="Staging,Production">
+            An error has occurred. Please
+            <a href="" class="reload">reload the page</a>.
+        </environment>
+        <environment include="Development">
+            An unhandled exception has occurred. See browser console for details.
+        </environment>
+        <a class="dismiss">✕</a>
+    </div>
+
+    <!-- Blazor runtime (must be before Syncfusion) -->
+    <script src="_framework/blazor.server.js"></script>
+
+    <!-- Syncfusion JS -->
+    <script src="_content/Syncfusion.Blazor/scripts/syncfusion-blazor.min.js" defer></script>
+
+    <!-- Dismiss loading screen once Blazor circuit is ready -->
+    <script>
+        (function () {
+        var el = document.getElementById('app-loading');
+        if (!el) return;
+
+        // Blazor fires this event when the first render is complete
+        document.addEventListener('blazor:started', function () {
+        el.classList.add('fade-out');
+        setTimeout(function () { el.remove(); }, 350);
+        });
+
+        // Fallback: remove after 8 s in case the event never fires
+        setTimeout(function () {
+        if (el.parentNode) { el.classList.add('fade-out'); setTimeout(function () { el.remove(); }, 350); }
+        }, 8000);
+        })();
+    </script>
+
+</body>
+</html>

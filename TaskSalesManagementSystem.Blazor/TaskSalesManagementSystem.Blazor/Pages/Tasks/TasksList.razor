@@ -1,0 +1,770 @@
+﻿@* Week 9 Day 4 - Task Management Page *@
+@page "/tasks"
+@attribute [Authorize]
+@inject ITaskClientService TaskService
+@inject IEmployeeClientService EmployeeService
+@inject AuthenticationStateProvider AuthStateProvider
+
+<PageTitle>Task Management</PageTitle>
+
+<div class="page-top">
+    <div>
+        <h1 class="page-heading">✅ Task Management</h1>
+        <p class="page-sub">Create, assign and track all tasks</p>
+    </div>
+    <AuthorizeView Roles="Admin">
+        <Authorized>
+            <button class="btn btn-primary" @onclick="OpenCreate">
+                + New Task
+            </button>
+        </Authorized>
+    </AuthorizeView>
+</div>
+
+<!-- Task Stats Bar -->
+@if (stats != null)
+{
+    <div class="task-stats-bar">
+        <div class="task-stat total">
+            <span class="ts-num">@stats.Total</span>
+            <span class="ts-lbl">Total</span>
+        </div>
+        <div class="task-stat pending">
+            <span class="ts-num">@stats.Pending</span>
+            <span class="ts-lbl">Pending</span>
+        </div>
+        <div class="task-stat inprogress">
+            <span class="ts-num">@stats.InProgress</span>
+            <span class="ts-lbl">In Progress</span>
+        </div>
+        <div class="task-stat completed">
+            <span class="ts-num">@stats.Completed</span>
+            <span class="ts-lbl">Completed</span>
+        </div>
+        <div class="task-stat overdue">
+            <span class="ts-num">@stats.Overdue</span>
+            <span class="ts-lbl">Overdue</span>
+        </div>
+    </div>
+}
+
+<!-- Filters -->
+<div class="filter-panel">
+    <div class="filter-group">
+        <label>Status</label>
+        <select class="form-select-sm" @bind="filter.Status" @bind:after="Load">
+            <option value="">All</option>
+            <option>Pending</option>
+            <option>InProgress</option>
+            <option>Completed</option>
+            <option>Cancelled</option>
+        </select>
+    </div>
+    <div class="filter-group">
+        <label>Priority</label>
+        <select class="form-select-sm" @bind="filter.Priority" @bind:after="Load">
+            <option value="">All</option>
+            <option>Low</option>
+            <option>Medium</option>
+            <option>High</option>
+            <option>Critical</option>
+        </select>
+    </div>
+    <AuthorizeView Roles="Admin">
+        <Authorized>
+            <div class="filter-group">
+                <label>Employee</label>
+                <select class="form-select-sm" @bind="filter.EmployeeId" @bind:after="Load">
+                    <option value="">All</option>
+                    @foreach (var e in employees ?? new())
+                    {
+                        <option value="@e.Id">@e.FullName</option>
+                    }
+                </select>
+            </div>
+        </Authorized>
+    </AuthorizeView>
+    <button class="btn btn-ghost-sm" @onclick="ClearFilters">Clear</button>
+</div>
+
+@if (loading)
+{
+    <LoadingSpinner />
+}
+else
+{
+    <div class="table-panel">
+        <SfGrid DataSource="@tasks" AllowSorting="true" Toolbar="@(new[] { "Search" })">
+            <GridColumns>
+                <GridColumn Field="@nameof(TaskItem.Title)" HeaderText="Task Title" Width="200" />
+
+                <GridColumn Field="@nameof(TaskItem.Priority)" HeaderText="Priority" Width="100">
+                    <Template>
+                        @{
+                            var t = (TaskItem)context;
+                            var cls = t.Priority switch
+                            {
+                                "Critical" => "tag-red",
+                                "High"     => "tag-amber",
+                                "Medium"   => "tag-blue",
+                                _          => "tag-gray"
+                            };
+                        }
+                        <span class="tag @cls">@t.Priority</span>
+                    </Template>
+                </GridColumn>
+
+                <GridColumn Field="@nameof(TaskItem.Status)" HeaderText="Status" Width="160">
+                    <Template>
+                        @{
+                            var t = (TaskItem)context;
+                            var cls = t.Status switch
+                            {
+                                "Completed"  => "tag-green",
+                                "InProgress" => "tag-blue",
+                                "Cancelled"  => "tag-red",
+                                _            => "tag-amber"
+                            };
+                        }
+                        <AuthorizeView Roles="Admin">
+                            <Authorized Context="authContext">
+                                <span class="tag @cls">@t.Status</span>
+                            </Authorized>
+                            <NotAuthorized Context="authContext">
+                                <div class="d-flex align-items-center gap-1">
+                                    <select class="status-inline-select status-@t.Status.ToLower()"
+                                            value="@t.Status"
+                                            disabled="@(updatingStatusId == t.Id)"
+                                            @onchange="(e) => OnEmployeeStatusChange(t, e.Value?.ToString())">
+                                        <option value="Pending">Pending</option>
+                                        <option value="InProgress">In Progress</option>
+                                        <option value="Completed">Completed</option>
+                                        <option value="Cancelled">Cancelled</option>
+                                    </select>
+                                    @if (updatingStatusId == t.Id)
+                                    {
+                                        <span class="status-saving">⏳</span>
+                                    }
+                                    @if (statusUpdatedId == t.Id)
+                                    {
+                                        <span class="status-ok">✅</span>
+                                    }
+                                </div>
+                            </NotAuthorized>
+                        </AuthorizeView>
+                    </Template>
+                </GridColumn>
+
+                <GridColumn Field="@nameof(TaskItem.Category)" HeaderText="Category" Width="110" />
+                <GridColumn Field="@nameof(TaskItem.AssignedToName)" HeaderText="Assigned To" Width="140" />
+                <GridColumn Field="@nameof(TaskItem.AssignedByName)" HeaderText="Assigned By" Width="130" />
+
+                <GridColumn Field="@nameof(TaskItem.DueDate)" HeaderText="Due Date" Format="dd/MM/yyyy" Width="110">
+                    <Template>
+                        @{
+                            var t = (TaskItem)context;
+                            var isOver = t.DueDate < DateTime.Today && t.Status != "Completed";
+                        }
+                        <span class="@(isOver ? "text-danger" : "")">
+                            @t.DueDate.ToString("dd/MM/yyyy")
+                            @if (isOver) { <span> ⚠️</span> }
+                        </span>
+                    </Template>
+                </GridColumn>
+
+                <GridColumn HeaderText="Actions" Width="150">
+                    <Template Context="taskItem">
+                        @{ var t = (TaskItem)taskItem; }
+                        <div class="action-btns">
+                            <button class="icon-btn view" @onclick="() => ViewTask(t)" title="View">👁️</button>
+                            <AuthorizeView Roles="Admin">
+                                <Authorized>
+                                    <button class="icon-btn edit" @onclick="() => OpenEdit(t)" title="Edit">✏️</button>
+                                    <button class="icon-btn del"  @onclick="() => ConfirmDel(t)" title="Delete">🗑️</button>
+                                </Authorized>
+                            </AuthorizeView>
+                        </div>
+                    </Template>
+                </GridColumn>
+            </GridColumns>
+        </SfGrid>
+
+        <div class="pagination-row">
+            <span>@totalCount tasks</span>
+            <div class="page-btns">
+                <button class="btn btn-ghost-sm" disabled="@(filter.Page <= 1)" @onclick="PrevPage">◀</button>
+                <span>Page @filter.Page</span>
+                <button class="btn btn-ghost-sm" disabled="@(filter.Page * filter.PageSize >= totalCount)" @onclick="NextPage">▶</button>
+            </div>
+        </div>
+    </div>
+}
+
+<!-- Status Toast -->
+@if (showStatusToast)
+{
+    <div class="status-toast @(statusToastSuccess ? "toast-success" : "toast-error")">
+        @(statusToastSuccess ? "✅ Status updated successfully!" : "❌ Failed to update status.")
+    </div>
+}
+
+<!-- Task Form Modal (Admin only) -->
+@if (showForm)
+{
+    <div class="overlay">
+        <div class="modal-panel modal-lg">
+            <div class="modal-panel-header">
+                <h3>@(editTask == null ? "➕ New Task" : "✏️ Edit Task")</h3>
+                <button class="close-btn" @onclick="CloseForm">✕</button>
+            </div>
+            <div class="modal-panel-body">
+                <EditForm Model="@form" OnValidSubmit="Save">
+                    <DataAnnotationsValidator />
+                    <div class="form-group">
+                        <label class="form-label">Title *</label>
+                        <InputText @bind-Value="form.Title" class="form-input" />
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label">Description</label>
+                        <InputTextArea @bind-Value="form.Description" class="form-textarea" rows="3" />
+                    </div>
+                    <div class="form-row-3">
+                        <div class="form-group">
+                            <label class="form-label">Priority *</label>
+                            <InputSelect @bind-Value="form.Priority" class="form-select">
+                                <option>Low</option>
+                                <option>Medium</option>
+                                <option>High</option>
+                                <option>Critical</option>
+                            </InputSelect>
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label">Category</label>
+                            <InputText @bind-Value="form.Category" class="form-input" />
+                        </div>
+                        @if (editTask != null)
+                        {
+                            <div class="form-group">
+                                <label class="form-label">Status</label>
+                                <InputSelect @bind-Value="updateStatus" class="form-select">
+                                    <option>Pending</option>
+                                    <option>InProgress</option>
+                                    <option>Completed</option>
+                                    <option>Cancelled</option>
+                                </InputSelect>
+                            </div>
+                        }
+                    </div>
+                    <div class="form-row-2">
+                        <div class="form-group">
+                            <label class="form-label">Start Date</label>
+                            <InputDate @bind-Value="form.StartDate" class="form-input" />
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label">Due Date *</label>
+                            <InputDate @bind-Value="form.DueDate" class="form-input" />
+                        </div>
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label">Assign To *</label>
+                        <InputSelect @bind-Value="form.AssignedToEmployeeId" class="form-select">
+                            <option value="0">Select employee...</option>
+                            @foreach (var e in employees ?? new())
+                            {
+                                <option value="@e.Id">@e.FullName — @e.Department</option>
+                            }
+                        </InputSelect>
+                    </div>
+                    @if (!string.IsNullOrEmpty(formError))
+                    {
+                        <div class="alert alert-danger">@formError</div>
+                    }
+                    <div class="modal-panel-footer">
+                        <button type="button" class="btn btn-ghost" @onclick="CloseForm">Cancel</button>
+                        <button type="submit" class="btn btn-primary" disabled="@saving">
+                            @(saving ? "Saving..." : "Save Task")
+                        </button>
+                    </div>
+                </EditForm>
+            </div>
+        </div>
+    </div>
+}
+
+<!-- View Task Modal -->
+@if (viewingTask != null)
+{
+    <div class="overlay">
+        <div class="modal-panel">
+            <div class="modal-panel-header">
+                <h3>📋 Task Details</h3>
+                <button class="close-btn" @onclick="() => viewingTask = null">✕</button>
+            </div>
+            <div class="modal-panel-body">
+                <div class="detail-grid">
+                    <div class="detail-item">
+                        <span class="detail-label">Title</span>
+                        <span class="detail-value">@viewingTask.Title</span>
+                    </div>
+                    <div class="detail-item">
+                        <span class="detail-label">Status</span>
+                        <span class="detail-value">
+                            <AuthorizeView Roles="Admin">
+                                <Authorized>
+                                    @viewingTask.Status
+                                </Authorized>
+                                <NotAuthorized>
+                                    <div class="d-flex align-items-center gap-1">
+                                        <select class="status-inline-select status-@viewingTask.Status.ToLower()"
+                                                value="@viewingTask.Status"
+                                                disabled="@(updatingStatusId == viewingTask.Id)"
+                                                @onchange="(e) => OnEmployeeStatusChangeFromView(viewingTask, e.Value?.ToString())">
+                                            <option value="Pending">Pending</option>
+                                            <option value="InProgress">In Progress</option>
+                                            <option value="Completed">Completed</option>
+                                            <option value="Cancelled">Cancelled</option>
+                                        </select>
+                                        @if (updatingStatusId == viewingTask.Id)
+                                        {
+                                            <span class="status-saving">⏳ Updating...</span>
+                                        }
+                                    </div>
+                                </NotAuthorized>
+                            </AuthorizeView>
+                        </span>
+                    </div>
+                    <div class="detail-item">
+                        <span class="detail-label">Priority</span>
+                        <span class="detail-value">@viewingTask.Priority</span>
+                    </div>
+                    <div class="detail-item">
+                        <span class="detail-label">Category</span>
+                        <span class="detail-value">@viewingTask.Category</span>
+                    </div>
+                    <div class="detail-item">
+                        <span class="detail-label">Assigned To</span>
+                        <span class="detail-value">@viewingTask.AssignedToName</span>
+                    </div>
+                    <div class="detail-item">
+                        <span class="detail-label">Due Date</span>
+                        <span class="detail-value">@viewingTask.DueDate.ToString("dd MMM yyyy")</span>
+                    </div>
+                    <div class="detail-item full">
+                        <span class="detail-label">Description</span>
+                        <span class="detail-value">@viewingTask.Description</span>
+                    </div>
+                </div>
+
+                <!-- Feedback Section -->
+                <div class="feedback-section">
+                    <h4>📝 Add Feedback</h4>
+                    <div class="form-row-2">
+                        <div class="form-group">
+                            <label class="form-label">Rating (1-5)</label>
+                            <input type="number" class="form-input" min="1" max="5" @bind="feedbackModel.Rating" />
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label">Category</label>
+                            <select class="form-select" @bind="feedbackModel.Category">
+                                <option>TaskQuality</option>
+                                <option>Communication</option>
+                                <option>Timeliness</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label">Comment</label>
+                        <textarea class="form-textarea" rows="2" @bind="feedbackModel.Comment"></textarea>
+                    </div>
+                    <button class="btn btn-primary" @onclick="SubmitFeedback" disabled="@feedbackSaving">
+                        @(feedbackSaving ? "Submitting..." : "Submit Feedback")
+                    </button>
+                    @if (feedbackSuccess)
+                    {
+                        <div class="alert alert-success mt-8">✅ Feedback submitted!</div>
+                    }
+                </div>
+            </div>
+        </div>
+    </div>
+}
+@if (showFeedbackPopup && feedbackTask != null)
+{
+    <div class="overlay">
+        <div class="modal-panel">
+            <div class="modal-panel-header">
+                <h3>📝 Task Feedback</h3>
+
+                <button class="close-btn"
+                        @onclick="CloseFeedbackPopup">
+                    ✕
+                </button>
+            </div>
+
+            <div class="modal-panel-body">
+
+                <div class="alert alert-info mb-3">
+                    Task marked as Completed.
+                    Please provide feedback before submitting.
+                </div>
+
+                <div class="form-row-2">
+                    <div class="form-group">
+                        <label class="form-label">Rating (1-5)</label>
+
+                        <input type="number"
+                               class="form-input"
+                               min="1"
+                               max="5"
+                               @bind="feedbackModel.Rating" />
+                    </div>
+
+                    <div class="form-group">
+                        <label class="form-label">Category</label>
+
+                        <select class="form-select"
+                                @bind="feedbackModel.Category">
+
+                            <option>TaskQuality</option>
+                            <option>Communication</option>
+                            <option>Timeliness</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div class="form-group">
+                    <label class="form-label">Comment</label>
+
+                    <textarea class="form-textarea"
+                              rows="4"
+                              @bind="feedbackModel.Comment">
+                    </textarea>
+                </div>
+
+                <div class="modal-panel-footer">
+                    <button class="btn btn-ghost"
+                            @onclick="CloseFeedbackPopup">
+                        Cancel
+                    </button>
+
+                    <button class="btn btn-primary"
+                            @onclick="SubmitCompletionFeedback"
+                            disabled="@feedbackSaving">
+
+                        @(feedbackSaving ? "Submitting..." : "Submit & Complete")
+                    </button>
+                </div>
+
+            </div>
+        </div>
+    </div>
+}
+
+<ConfirmDialog IsVisible="@showConfirm"
+               Title="Delete Task"
+               Message="@($"Delete '{toDelete?.Title}'? This cannot be undone.")"
+               OnConfirm="DoDelete" OnCancel="@(() => showConfirm = false)" />
+
+@code {
+
+
+    private bool showFeedbackPopup = false;
+private TaskItem? feedbackTask;
+private string pendingStatus = "";
+    // ── Data ──────────────────────────────────────────────────────────────────
+    private List<TaskItem>    tasks      = new();
+    private List<Employee>?   employees;
+    private TaskStatistics?   stats;
+    private TaskFilter        filter     = new();
+    private CreateTaskModel   form       = new();
+    private string            updateStatus = "Pending";
+    private TaskItem?         editTask;
+    private TaskItem?         toDelete;
+    private TaskItem?         viewingTask;
+    private TaskFeedbackModel feedbackModel = new();
+
+    private bool   loading, showForm, showConfirm, saving;
+    private bool   feedbackSaving, feedbackSuccess;
+    private int    totalCount;
+    private string formError = "";
+
+    // ── Employee status update state ──────────────────────────────────────────
+    private int  updatingStatusId  = 0;
+    private int  statusUpdatedId   = 0;
+    private bool showStatusToast;
+    private bool statusToastSuccess;
+    private CancellationTokenSource? _toastCts;
+
+    // ── Init ──────────────────────────────────────────────────────────────────
+    protected override async Task OnInitializedAsync()
+    {
+        employees = await EmployeeService.GetAllAsync() ?? new();
+        stats     = await TaskService.GetStatisticsAsync();
+        await Load();
+    }
+
+    private async Task Load()
+    {
+        loading = true;
+        var r      = await TaskService.GetAllAsync(filter);
+        tasks      = r?.Data  ?? new();
+        totalCount = r?.Total ?? 0;
+        loading    = false;
+    }
+
+    // ── Admin CRUD ─────────────────────────────────────────────────────────────
+    private void OpenCreate()
+    {
+        form = new(); editTask = null; updateStatus = "Pending"; showForm = true;
+    }
+
+    private void OpenEdit(TaskItem t)
+    {
+        editTask     = t;
+        updateStatus = t.Status;
+        form = new CreateTaskModel
+        {
+            Title                = t.Title,
+            Description          = t.Description,
+            Priority             = t.Priority,
+            Category             = t.Category,
+            StartDate            = t.StartDate,
+            DueDate              = t.DueDate,
+            AssignedToEmployeeId = t.AssignedToEmployeeId
+        };
+        showForm = true;
+    }
+
+    private async Task Save()
+    {
+        saving = true; formError = "";
+        try
+        {
+            if (editTask == null)
+                await TaskService.CreateAsync(form);
+            else
+                await TaskService.UpdateAsync(editTask.Id, new UpdateTaskModel
+                {
+                    Title                = form.Title,
+                    Description          = form.Description,
+                    Priority             = form.Priority,
+                    Category             = form.Category,
+                    DueDate              = form.DueDate,
+                    AssignedToEmployeeId = form.AssignedToEmployeeId,
+                    Status               = updateStatus
+                });
+
+            CloseForm();
+            stats = await TaskService.GetStatisticsAsync();
+            await Load();
+        }
+        catch (Exception ex) { formError = ex.Message; }
+        finally { saving = false; }
+    }
+
+    private void ViewTask(TaskItem t)
+    {
+        viewingTask   = t;
+        feedbackModel = new();
+        feedbackSuccess = false;
+    }
+
+    private void ConfirmDel(TaskItem t) { toDelete = t; showConfirm = true; }
+
+    private async Task DoDelete()
+    {
+        if (toDelete != null) await TaskService.DeleteAsync(toDelete.Id);
+        showConfirm = false;
+        stats = await TaskService.GetStatisticsAsync();
+        await Load();
+    }
+
+    private void CloseForm() { showForm = false; formError = ""; }
+
+    // ── Employee: status update (grid) ────────────────────────────────────────
+    private async Task OnEmployeeStatusChange(TaskItem task, string? newStatus)
+    {
+        if (string.IsNullOrWhiteSpace(newStatus) || newStatus == task.Status)
+            return;
+
+        // If completed → open feedback popup
+        if (newStatus == "Completed")
+        {
+            feedbackTask = task;
+            pendingStatus = newStatus;
+
+            feedbackModel = new TaskFeedbackModel();
+            showFeedbackPopup = true;
+
+            return;
+        }
+
+        await PersistStatusChange(task, newStatus);
+    }
+
+    // ── Employee: status update (view modal) ──────────────────────────────────
+    private async Task OnEmployeeStatusChangeFromView(TaskItem task, string? newStatus)
+    {
+        if (string.IsNullOrWhiteSpace(newStatus) || newStatus == task.Status)
+            return;
+
+        // Open feedback popup when completed
+        if (newStatus == "Completed")
+        {
+            feedbackTask = task;
+            pendingStatus = newStatus;
+
+            feedbackModel = new TaskFeedbackModel();
+            showFeedbackPopup = true;
+
+            return;
+        }
+
+        await PersistStatusChange(task, newStatus);
+
+        if (viewingTask?.Id == task.Id)
+            viewingTask = tasks.FirstOrDefault(t => t.Id == task.Id);
+    }
+
+    // ── Core: persist status to API ───────────────────────────────────────────
+    private async Task PersistStatusChange(TaskItem task, string newStatus)
+    {
+        updatingStatusId = task.Id;
+        statusUpdatedId  = 0;
+        StateHasChanged();
+
+        bool success = false;
+        try
+        {
+            await TaskService.UpdateAsync(task.Id, new UpdateTaskModel
+            {
+                Title                = task.Title,
+                Description          = task.Description,
+                Priority             = task.Priority,
+                Category             = task.Category,
+                DueDate              = task.DueDate,
+                AssignedToEmployeeId = task.AssignedToEmployeeId,
+                Status               = newStatus,
+                CompletedDate        = newStatus == "Completed" ? DateTime.Now : null
+            });
+
+            // Update local list immediately — no full reload needed
+            var local = tasks.FirstOrDefault(t => t.Id == task.Id);
+            if (local != null) local.Status = newStatus;
+
+            statusUpdatedId = task.Id;
+            success = true;
+
+            // Refresh stats bar so admin sees the change live
+            stats = await TaskService.GetStatisticsAsync();
+        }
+        catch
+        {
+            // On failure the grid keeps old value; toast shows error
+        }
+        finally
+        {
+            updatingStatusId = 0;
+            StateHasChanged();
+        }
+
+        await ShowToast(success);
+    }
+
+    // ── Toast ─────────────────────────────────────────────────────────────────
+    private async Task ShowToast(bool success)
+    {
+        _toastCts?.Cancel();
+        _toastCts = new CancellationTokenSource();
+        var token = _toastCts.Token;
+
+        statusToastSuccess = success;
+        showStatusToast    = true;
+        StateHasChanged();
+
+        try
+        {
+            await Task.Delay(3000, token);
+            if (!token.IsCancellationRequested)
+            {
+                showStatusToast = false;
+                statusUpdatedId = 0;
+                StateHasChanged();
+            }
+        }
+        catch (TaskCanceledException) { }
+    }
+
+    // ── Feedback ──────────────────────────────────────────────────────────────
+    private async Task SubmitFeedback()
+    {
+        if (viewingTask == null) return;
+        feedbackSaving  = true;
+        feedbackSuccess = await TaskService.AddFeedbackAsync(viewingTask.Id, feedbackModel);
+        feedbackSaving  = false;
+    }
+
+    // ── Pagination ────────────────────────────────────────────────────────────
+    private async Task PrevPage()     { filter.Page--; await Load(); }
+    private async Task NextPage()     { filter.Page++; await Load(); }
+    private async Task ClearFilters() { filter = new(); await Load(); }
+
+    private async Task SubmitCompletionFeedback()
+    {
+        if (feedbackTask == null)
+            return;
+
+        feedbackSaving = true;
+
+        try
+        {
+            // Store current task id BEFORE clearing object
+            int taskId = feedbackTask.Id;
+
+            // Save feedback
+            await TaskService.AddFeedbackAsync(
+                taskId,
+                feedbackModel);
+
+            // Update task status
+            await PersistStatusChange(
+                feedbackTask,
+                pendingStatus);
+
+            // Close popup
+            showFeedbackPopup = false;
+
+            // Reload latest tasks
+            await Load();
+
+            // Refresh viewing modal safely
+            if (viewingTask != null &&
+                viewingTask.Id == taskId)
+            {
+                viewingTask = tasks
+                    .FirstOrDefault(t => t.Id == taskId);
+            }
+
+            // NOW clear object
+            feedbackTask = null;
+
+            // Reset feedback model
+            feedbackModel = new TaskFeedbackModel();
+        }
+        catch (Exception ex)
+        {
+            formError = ex.Message;
+        }
+        finally
+        {
+            feedbackSaving = false;
+
+            StateHasChanged();
+        }
+    }
+    private void CloseFeedbackPopup()
+    {
+        showFeedbackPopup = false;
+        feedbackTask = null;
+    }
+}

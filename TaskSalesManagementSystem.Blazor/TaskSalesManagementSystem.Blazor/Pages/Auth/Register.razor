@@ -1,0 +1,385 @@
+﻿@* Week 9 Day 2 - Registration Page *@
+
+@page "/register"
+@layout EmptyLayout
+
+@using System.ComponentModel.DataAnnotations
+
+@inject IAuthClientService AuthService
+@inject NavigationManager Nav
+@inject IJSRuntime JS
+@inject AuthStateProvider AuthState
+
+<div class="auth-page">
+
+    <div class="auth-left">
+
+        <div class="auth-left-content">
+
+            <div class="auth-logo-big">📊</div>
+
+            <h1>Join TSM System</h1>
+
+            <p>
+                Create your account and start managing
+                tasks and sales efficiently.
+            </p>
+
+            <div class="auth-features">
+
+                <div class="auth-feature">
+                    ✅ Task Management
+                </div>
+
+                <div class="auth-feature">
+                    💰 Sales Analytics
+                </div>
+
+                <div class="auth-feature">
+                    👥 Employee Management
+                </div>
+
+                <div class="auth-feature">
+                    📊 Dashboard Reports
+                </div>
+
+            </div>
+
+        </div>
+
+    </div>
+
+    <div class="auth-right">
+
+        <div class="auth-card">
+
+            <div class="auth-card-header">
+
+                <h2>Create Account</h2>
+
+                <p>
+                    Register as a new user
+                </p>
+
+            </div>
+
+            @if (!string.IsNullOrWhiteSpace(error))
+            {
+                <div class="alert alert-danger">
+
+                    ⚠️ @error
+
+                    @if (isRateLimited)
+                    {
+                        <div style="margin-top:10px;">
+                            Try again in
+                            <strong>@remainingSeconds</strong>
+                            seconds
+                        </div>
+                    }
+
+                </div>
+            }
+
+            @if (success)
+            {
+                <div class="alert alert-success">
+
+                    ✅ Account created successfully!
+
+                    <div style="margin-top:10px;">
+
+                        <a href="/login">
+                            Click here to Sign In
+                        </a>
+
+                    </div>
+
+                </div>
+            }
+
+            <EditForm Model="@model"
+                      OnValidSubmit="HandleRegister">
+
+                <DataAnnotationsValidator />
+
+                <ValidationSummary />
+
+                <div class="form-row-2">
+
+                    <div class="form-group">
+
+                        <label class="form-label">
+                            First Name
+                        </label>
+
+                        <InputText @bind-Value="model.FirstName"
+                                   class="form-input"
+                                   placeholder="Enter first name" />
+
+                    </div>
+
+                    <div class="form-group">
+
+                        <label class="form-label">
+                            Last Name
+                        </label>
+
+                        <InputText @bind-Value="model.LastName"
+                                   class="form-input"
+                                   placeholder="Enter last name" />
+
+                    </div>
+
+                </div>
+
+                <div class="form-group">
+
+                    <label class="form-label">
+                        Email Address
+                    </label>
+
+                    <InputText @bind-Value="model.Email"
+                               class="form-input"
+                               placeholder="example@gmail.com"
+                               autocomplete="email" />
+
+                </div>
+
+                <div class="form-group">
+
+                    <label class="form-label">
+                        Password
+                    </label>
+
+                    <InputText @bind-Value="model.Password"
+                               type="password"
+                               class="form-input"
+                               placeholder="Enter password"
+                               autocomplete="new-password" />
+
+                </div>
+
+                <div class="form-group">
+
+                    <label class="form-label">
+                        Confirm Password
+                    </label>
+
+                    <InputText @bind-Value="model.ConfirmPassword"
+                               type="password"
+                               class="form-input"
+                               placeholder="Confirm password"
+                               autocomplete="new-password" />
+
+                </div>
+
+                <button type="submit"
+                        class="btn btn-primary btn-full"
+                        disabled="@isRateLimited">
+
+                    @if (isRateLimited)
+                    {
+                        <span>
+                            Try again in @remainingSeconds s
+                        </span>
+                    }
+                    else
+                    {
+                        <span>
+                            Create Account
+                        </span>
+                    }
+
+                </button>
+
+            </EditForm>
+
+            <div class="auth-divider">
+                <span>or</span>
+            </div>
+
+            <a href="/login"
+               class="btn btn-ghost btn-full">
+
+                Already have an account? Sign In
+
+            </a>
+
+        </div>
+
+    </div>
+
+</div>
+
+@code {
+
+    private RegisterModel model = new();
+
+    private string error = "";
+
+    private bool success = false;
+
+    private bool isRateLimited = false;
+
+    private int remainingSeconds = 0;
+
+    private System.Threading.Timer? timer;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var state =
+            await AuthState.GetAuthenticationStateAsync();
+
+        if (state.User.Identity?.IsAuthenticated == true)
+        {
+            Nav.NavigateTo("/");
+        }
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender)
+            return;
+
+        try
+        {
+            var savedEndTime =
+                await JS.InvokeAsync<string>(
+                    "localStorage.getItem",
+                    "registerRateLimitEndTime");
+
+            if (!string.IsNullOrWhiteSpace(savedEndTime))
+            {
+                if (DateTime.TryParse(
+                    savedEndTime,
+                    out DateTime endTime))
+                {
+                    var secondsLeft =
+                        (int)(endTime - DateTime.UtcNow)
+                        .TotalSeconds;
+
+                    if (secondsLeft > 0)
+                    {
+                        remainingSeconds = secondsLeft;
+
+                        isRateLimited = true;
+
+                        error = "Too many requests";
+
+                        StartTimer();
+
+                        await InvokeAsync(StateHasChanged);
+                    }
+                    else
+                    {
+                        await JS.InvokeVoidAsync(
+                            "localStorage.removeItem",
+                            "registerRateLimitEndTime");
+                    }
+                }
+            }
+        }
+        catch
+        {
+        }
+    }
+
+    private async Task HandleRegister()
+    {
+        try
+        {
+            if (isRateLimited)
+                return;
+
+            error = "";
+
+            success = false;
+
+            var (ok, msg) =
+                await AuthService.RegisterAsync(model);
+
+            if (ok)
+            {
+                success = true;
+
+                await JS.InvokeVoidAsync(
+                    "localStorage.removeItem",
+                    "registerRateLimitEndTime");
+
+                model = new RegisterModel();
+            }
+            else
+            {
+                error = msg;
+
+                if (msg.Contains("Too many requests") ||
+                    msg.Contains("429"))
+                {
+                    isRateLimited = true;
+
+                    remainingSeconds = 120;
+
+                    var endTime =
+                        DateTime.UtcNow.AddSeconds(120);
+
+                    await JS.InvokeVoidAsync(
+                        "localStorage.setItem",
+                        "registerRateLimitEndTime",
+                        endTime.ToString("O"));
+
+                    StartTimer();
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            error = ex.Message;
+        }
+
+        await InvokeAsync(StateHasChanged);
+    }
+
+    private void StartTimer()
+    {
+        timer?.Dispose();
+
+        timer = new System.Threading.Timer(async _ =>
+        {
+            try
+            {
+                if (remainingSeconds > 0)
+                {
+                    remainingSeconds--;
+
+                    await InvokeAsync(StateHasChanged);
+                }
+                else
+                {
+                    timer?.Dispose();
+
+                    remainingSeconds = 0;
+
+                    isRateLimited = false;
+
+                    error = "";
+
+                    await JS.InvokeVoidAsync(
+                        "localStorage.removeItem",
+                        "registerRateLimitEndTime");
+
+                    await InvokeAsync(StateHasChanged);
+                }
+            }
+            catch
+            {
+            }
+
+        }, null, 1000, 1000);
+    }
+
+    public void Dispose()
+    {
+        timer?.Dispose();
+    }
+}

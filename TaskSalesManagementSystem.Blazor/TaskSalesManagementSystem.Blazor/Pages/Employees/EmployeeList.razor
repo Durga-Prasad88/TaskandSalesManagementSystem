@@ -1,0 +1,462 @@
+﻿@* Employee Management (Admin Only) *@
+@page "/employees"
+@attribute [Authorize(Roles = "Admin")]
+
+@using Microsoft.AspNetCore.Authorization
+@using TaskSalesManagementSystem.Blazor.Models
+@using TaskSalesManagementSystem.Blazor.Services
+
+@inject IEmployeeClientService EmployeeService
+
+<PageTitle>Employee Management</PageTitle>
+
+<div class="page-top">
+    <div>
+        <h1 class="page-heading">👤 Employee Management</h1>
+        <p class="page-sub">Add, view, and manage employee records</p>
+    </div>
+
+    <button class="btn btn-primary" @onclick="OpenCreate">
+        + Add Employee
+    </button>
+</div>
+
+@if (loading)
+{
+    <LoadingSpinner />
+}
+else
+{
+    <div class="table-panel">
+
+        <div class="table-panel-header">
+            <h3>All Employees — @employees.Count records</h3>
+        </div>
+
+        <table class="data-table">
+
+            <thead>
+                <tr>
+                    <th>Name</th>
+                    <th>Email</th>
+                    <th>Department</th>
+                    <th>Position</th>
+                    <th>Salary (₹/mo)</th>
+                    <th>Hired</th>
+                    <th>Sales</th>
+                    <th>Tasks</th>
+                    <th>Actions</th>
+                </tr>
+            </thead>
+
+            <tbody>
+
+                @foreach (var e in employees)
+                {
+                    <tr>
+
+                        <td>
+                            <strong>@e.FullName</strong>
+                        </td>
+
+                        <td>@e.Email</td>
+
+                        <td>
+                            <span class="tag tag-blue">
+                                @e.Department
+                            </span>
+                        </td>
+
+                        <td>@e.Position</td>
+
+                        <td>
+                            ₹@e.Salary.ToString("N0")
+                        </td>
+
+                        <td>
+                            @e.HireDate.ToString("dd/MM/yyyy")
+                        </td>
+
+                        <td>@e.TotalSales</td>
+
+                        <td>@e.TotalTasks</td>
+
+                        <td>
+
+                            <div class="action-btns">
+
+                                <button class="icon-btn edit"
+                                        @onclick="() => OpenEdit(e)"
+                                        title="Edit">
+                                    ✏️
+                                </button>
+
+                                <button class="icon-btn del"
+                                        @onclick="() => ConfirmDel(e)"
+                                        title="Delete">
+                                    🗑️
+                                </button>
+
+                            </div>
+
+                        </td>
+
+                    </tr>
+                }
+
+            </tbody>
+
+        </table>
+
+    </div>
+}
+
+@if (showForm)
+{
+    <div class="overlay">
+
+        <div class="modal-panel">
+
+            <div class="modal-panel-header">
+
+                <h3>
+                    @(editing == null
+                        ? "➕ Add Employee"
+                        : "✏️ Edit Employee")
+                </h3>
+
+                <button class="close-btn"
+                        @onclick="CloseForm">
+                    ✕
+                </button>
+
+            </div>
+
+            <div class="modal-panel-body">
+
+                <div class="form-row-2">
+
+                    <div class="form-group">
+
+                        <label class="form-label">
+                            First Name *
+                        </label>
+
+                        <input class="form-input"
+                               @bind="form.FirstName" />
+
+                    </div>
+
+                    <div class="form-group">
+
+                        <label class="form-label">
+                            Last Name *
+                        </label>
+
+                        <input class="form-input"
+                               @bind="form.LastName" />
+
+                    </div>
+
+                </div>
+
+                @if (editing == null)
+                {
+                    <div class="form-group">
+
+                        <label class="form-label">
+                            Email *
+                        </label>
+
+                        <input type="email"
+                               class="form-input"
+                               @bind="form.Email" />
+
+                    </div>
+                }
+
+                <div class="form-row-2">
+
+                    <div class="form-group">
+
+                        <label class="form-label">
+                            Department *
+                        </label>
+
+                        <select class="form-select"
+                                @bind="form.Department">
+
+                            <option value="">Select...</option>
+
+                            <option>IT</option>
+                            <option>Sales</option>
+                            <option>HR</option>
+                            <option>Finance</option>
+                            <option>Operations</option>
+
+                        </select>
+
+                    </div>
+
+                    <div class="form-group">
+
+                        <label class="form-label">
+                            Position *
+                        </label>
+
+                        <input class="form-input"
+                               @bind="form.Position" />
+
+                    </div>
+
+                </div>
+
+                <div class="form-group">
+
+                    <label class="form-label">
+                        Salary (₹/month)
+                    </label>
+
+                    <input type="number"
+                           class="form-input"
+                           @bind="form.Salary" />
+
+                </div>
+
+                <div class="form-group">
+
+                    <label class="form-label">
+                        Hire Date
+                    </label>
+
+                    <input type="date"
+                           class="form-input"
+                           @bind="form.HireDate" />
+
+                </div>
+
+                @if (!string.IsNullOrEmpty(msg))
+                {
+                    <div class="alert @(success ? "alert-success" : "alert-danger")">
+                        @msg
+                    </div>
+                }
+
+                <div class="modal-panel-footer">
+
+                    <button class="btn btn-ghost"
+                            @onclick="CloseForm">
+                        Cancel
+                    </button>
+
+                    <button class="btn btn-primary"
+                            @onclick="Save"
+                            disabled="@saving">
+
+                        @(saving
+                            ? "Saving..."
+                            : (editing == null
+                                ? "Add Employee"
+                                : "Save Changes"))
+
+                    </button>
+
+                </div>
+
+            </div>
+
+        </div>
+
+    </div>
+}
+
+<ConfirmDialog IsVisible="@showConfirm"
+               Title="Delete Employee"
+               Message="@($"Delete '{toDelete?.FullName}'? This cannot be undone.")"
+               OnConfirm="DoDelete"
+               OnCancel="@(() => showConfirm = false)" />
+
+@code {
+
+    private List<Employee> employees = new();
+
+    private Employee? editing;
+
+    private Employee? toDelete;
+
+    private EmployeeFormModel form = new();
+
+    private bool loading;
+
+    private bool showForm;
+
+    private bool showConfirm;
+
+    private bool saving;
+
+    private bool success;
+
+    private string msg = "";
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadEmployees();
+    }
+
+    private async Task LoadEmployees()
+    {
+        loading = true;
+
+        employees = await EmployeeService.GetAllAsync() ?? new();
+
+        loading = false;
+    }
+
+    private void OpenCreate()
+    {
+        editing = null;
+
+        form = new EmployeeFormModel
+        {
+            HireDate = DateTime.Today
+        };
+
+        msg = "";
+
+        success = false;
+
+        showForm = true;
+    }
+
+    private void OpenEdit(Employee e)
+    {
+        editing = e;
+
+        form = new EmployeeFormModel
+        {
+            FirstName = e.FirstName,
+            LastName = e.LastName,
+            Email = e.Email,
+            Department = e.Department,
+            Position = e.Position,
+            Salary = e.Salary,
+            HireDate = e.HireDate
+        };
+
+        msg = "";
+
+        success = false;
+
+        showForm = true;
+    }
+
+    private async Task Save()
+    {
+        saving = true;
+
+        msg = "";
+
+        try
+        {
+            if (editing == null)
+            {
+                var dto = new CreateEmployeeModel
+                {
+                    FirstName = form.FirstName,
+                    LastName = form.LastName,
+                    Email = form.Email,
+                    Department = form.Department,
+                    Position = form.Position,
+                    Salary = form.Salary,
+                    HireDate = form.HireDate
+                };
+
+                var ok = await EmployeeService.CreateAsync(dto);
+
+                success = ok != null;
+
+                msg = success
+                    ? "✅ Employee added successfully!"
+                    : "❌ Failed to add employee.";
+            }
+            else
+            {
+                var dto = new UpdateEmployeeModel
+                {
+                    FirstName = form.FirstName,
+                    LastName = form.LastName,
+                    Department = form.Department,
+                    Position = form.Position,
+                    Salary = form.Salary
+                };
+
+                var ok =
+                    await EmployeeService.UpdateAsync(editing.Id, dto);
+
+                success = ok != null;
+
+                msg = success
+                    ? "✅ Employee updated!"
+                    : "❌ Failed to update.";
+            }
+
+            if (success)
+            {
+                await LoadEmployees();
+            }
+        }
+        catch (Exception ex)
+        {
+            msg = $"❌ {ex.Message}";
+
+            success = false;
+        }
+        finally
+        {
+            saving = false;
+        }
+    }
+
+    private void ConfirmDel(Employee e)
+    {
+        toDelete = e;
+
+        showConfirm = true;
+    }
+
+    private async Task DoDelete()
+    {
+        if (toDelete != null)
+        {
+            await EmployeeService.DeleteAsync(toDelete.Id);
+        }
+
+        showConfirm = false;
+
+        await LoadEmployees();
+    }
+
+    private void CloseForm()
+    {
+        showForm = false;
+
+        msg = "";
+    }
+
+    private class EmployeeFormModel
+    {
+        public string FirstName { get; set; } = "";
+
+        public string LastName { get; set; } = "";
+
+        public string Email { get; set; } = "";
+
+        public string Department { get; set; } = "";
+
+        public string Position { get; set; } = "";
+
+        public decimal Salary { get; set; }
+
+        public DateTime HireDate { get; set; } = DateTime.Today;
+    }
+}

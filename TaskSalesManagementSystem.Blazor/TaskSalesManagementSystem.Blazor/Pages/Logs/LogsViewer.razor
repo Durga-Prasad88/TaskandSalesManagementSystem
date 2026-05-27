@@ -1,0 +1,97 @@
+﻿@* Week 9 Day 3 - MongoDB Logs Viewer (Admin Only) *@
+@page "/logs"
+@attribute [Authorize(Roles = "Admin")]
+@inject IApiService Api
+
+<PageTitle>System Logs</PageTitle>
+
+<div class="page-top">
+    <div>
+        <h1 class="page-heading">📋 System Logs</h1>
+        <p class="page-sub">MongoDB-powered application activity logs</p>
+    </div>
+    <button class="btn btn-ghost-sm" @onclick="Load">🔄 Refresh</button>
+</div>
+
+<div class="filter-panel">
+    <div class="filter-group">
+        <label>Level</label>
+        <select class="form-select-sm" @bind="level" @bind:after="Load">
+            <option value="">All</option>
+            <option>Info</option>
+            <option>Warning</option>
+            <option>Error</option>
+            <option>Critical</option>
+        </select>
+    </div>
+    <div class="filter-group">
+        <label>From Date</label>
+        <input type="date" class="form-input-sm" @bind="from" @bind:after="Load" />
+    </div>
+    <div class="filter-group">
+        <label>Limit</label>
+        <input type="number" class="form-input-sm" style="width:80px"
+               @bind="limit" min="10" max="500" />
+    </div>
+</div>
+
+@if (loading)
+{
+    <LoadingSpinner />
+}
+else
+{
+    <div class="logs-panel">
+        <div class="logs-count">Showing @logs.Count entries</div>
+        @foreach (var log in logs)
+        {
+            <div class="log-entry log-@log.Level.ToLower()">
+                <span class="log-time">@log.Timestamp.ToString("dd/MM HH:mm:ss")</span>
+                <span class="log-badge log-badge-@GetLevelCss(log.Level)">@log.Level</span>
+                <span class="log-source">@log.Source</span>
+                <span class="log-action">@log.Action</span>
+                <span class="log-msg">@log.Message</span>
+            </div>
+        }
+        @if (!logs.Any())
+        {
+            <div class="chart-empty">No logs found.</div>
+        }
+    </div>
+}
+
+@code {
+    private List<LogEntry> logs = new();
+    private bool loading = true;
+    private string level = "";
+    private DateTime? from;
+    private int limit = 100;
+
+    public class LogEntry
+    {
+        public string Level { get; set; } = "";
+        public string Message { get; set; } = "";
+        public string Source { get; set; } = "";
+        public string Action { get; set; } = "";
+        public DateTime Timestamp { get; set; }
+    }
+
+    protected override async Task OnInitializedAsync() => await Load();
+
+    private async Task Load()
+    {
+        loading = true;
+        var q = $"api/logs?limit={limit}";
+        if (!string.IsNullOrEmpty(level)) q += $"&level={level}";
+        if (from.HasValue) q += $"&from={from:yyyy-MM-dd}";
+        logs = await Api.GetAsync<List<LogEntry>>(q) ?? new();
+        loading = false;
+    }
+
+    private string GetLevelCss(string l) => l switch
+    {
+        "Error" or "Critical" => "danger",
+        "Warning" => "warning",
+        _ => "info"
+    };
+}

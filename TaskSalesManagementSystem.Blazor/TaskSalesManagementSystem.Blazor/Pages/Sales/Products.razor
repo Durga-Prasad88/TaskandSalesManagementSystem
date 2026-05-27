@@ -1,0 +1,538 @@
+﻿@* Products Management - Admin CRUD, all users can view *@
+@page "/products"
+@attribute [Authorize]
+
+@using Microsoft.AspNetCore.Authorization
+@using TaskSalesManagementSystem.Blazor.Models
+@using TaskSalesManagementSystem.Blazor.Services
+
+@inject IProductClientService ProductService
+
+<PageTitle>Products</PageTitle>
+
+<div class="page-top">
+    <div>
+        <h1 class="page-heading">📦 Products</h1>
+        <p class="page-sub">Product catalogue — Admin can manage, all users can view</p>
+    </div>
+
+    <AuthorizeView Roles="Admin">
+        <Authorized>
+            <button class="btn btn-primary" @onclick="OpenCreate">
+                + Add Product
+            </button>
+        </Authorized>
+    </AuthorizeView>
+</div>
+
+<div class="filter-panel">
+    <div class="filter-group">
+        <label>Category</label>
+
+        <select class="form-select-sm"
+                @bind="category"
+                @bind:after="Load">
+
+            <option value="">All</option>
+            <option>Electronics</option>
+            <option>Clothing</option>
+            <option>Food</option>
+            <option>Software</option>
+            <option>Services</option>
+        </select>
+    </div>
+
+    <div class="filter-group">
+        <label>Search</label>
+
+        <input class="form-input-sm"
+               placeholder="Product name..."
+               @bind="search"
+               @bind:after="Load" />
+    </div>
+
+    <button class="btn btn-ghost-sm" @onclick="ClearFilters">
+        Clear
+    </button>
+</div>
+
+@if (loading)
+{
+    <LoadingSpinner />
+}
+else
+{
+    <div class="table-panel">
+
+        <div class="table-panel-header">
+            <h3>@products.Count products</h3>
+        </div>
+
+        <table class="data-table">
+
+            <thead>
+                <tr>
+                    <th>Name</th>
+                    <th>Category</th>
+                    <th>Price (₹)</th>
+                    <th>Stock</th>
+                    <th>Status</th>
+                    <th>Description</th>
+
+                    <AuthorizeView Roles="Admin">
+                        <Authorized>
+                            <th>Actions</th>
+                        </Authorized>
+                    </AuthorizeView>
+                </tr>
+            </thead>
+
+            <tbody>
+
+                @foreach (var p in products)
+                {
+                    <tr>
+
+                        <td>
+                            <strong>@p.Name</strong>
+                        </td>
+
+                        <td>
+                            <span class="tag tag-blue">
+                                @p.Category
+                            </span>
+                        </td>
+
+                        <td>
+                            ₹@p.Price.ToString("N2")
+                        </td>
+
+                        <td>
+                            <span class="tag @(p.Stock > 10 ? "tag-green" : p.Stock > 0 ? "tag-amber" : "tag-red")">
+                                @p.Stock units
+                            </span>
+                        </td>
+
+                        <td>
+                            <span class="tag @(p.IsActive ? "tag-green" : "tag-gray")">
+                                @(p.IsActive ? "Active" : "Inactive")
+                            </span>
+                        </td>
+
+                        <td>
+                            @(p.Description?.Length > 50
+                                ? p.Description[..50] + "…"
+                                : p.Description)
+                        </td>
+
+                        <AuthorizeView Roles="Admin">
+                            <Authorized>
+                                <td>
+
+                                    <div class="action-btns">
+
+                                        <button class="icon-btn edit"
+                                                @onclick="() => OpenEdit(p)"
+                                                title="Edit">
+                                            ✏️
+                                        </button>
+
+                                        <button class="icon-btn del"
+                                                @onclick="() => ConfirmDel(p)"
+                                                title="Delete">
+                                            🗑️
+                                        </button>
+
+                                    </div>
+
+                                </td>
+                            </Authorized>
+                        </AuthorizeView>
+
+                    </tr>
+                }
+
+            </tbody>
+
+        </table>
+
+    </div>
+}
+
+@if (showForm)
+{
+    <div class="overlay">
+
+        <div class="modal-panel">
+
+            <div class="modal-panel-header">
+
+                <h3>
+                    @(editing == null
+                        ? "➕ Add Product"
+                        : "✏️ Edit Product")
+                </h3>
+
+                <button class="close-btn"
+                        @onclick="CloseForm">
+                    ✕
+                </button>
+
+            </div>
+
+            <div class="modal-panel-body">
+
+                <div class="form-group">
+                    <label class="form-label">
+                        Product Name *
+                    </label>
+
+                    <input class="form-input"
+                           @bind="form.Name"
+                           placeholder="e.g. Laptop Pro X" />
+                </div>
+
+                <div class="form-row-2">
+
+                    <div class="form-group">
+
+                        <label class="form-label">
+                            Category *
+                        </label>
+
+                        <select class="form-select"
+                                @bind="form.Category">
+
+                            <option value="">Select...</option>
+                            <option>Electronics</option>
+                            <option>Clothing</option>
+                            <option>Food</option>
+                            <option>Software</option>
+                            <option>Services</option>
+
+                        </select>
+
+                    </div>
+
+                    <div class="form-group">
+
+                        <label class="form-label">
+                            Price (₹) *
+                        </label>
+
+                        <input type="number"
+                               class="form-input"
+                               @bind="form.Price"
+                               step="0.01" />
+
+                    </div>
+
+                </div>
+
+                <div class="form-row-2">
+
+                    <div class="form-group">
+
+                        <label class="form-label">
+                            Stock Quantity
+                        </label>
+
+                        <input type="number"
+                               class="form-input"
+                               @bind="form.Stock" />
+
+                    </div>
+
+                    <div class="form-group">
+
+                        <label class="form-label">
+                            SKU / Code
+                        </label>
+
+                        <input class="form-input"
+                               @bind="form.Sku"
+                               placeholder="e.g. ELEC-001" />
+
+                    </div>
+
+                </div>
+
+                <div class="form-group">
+
+                    <label class="form-label">
+                        Description
+                    </label>
+
+                    <textarea class="form-input"
+                              rows="3"
+                              @bind="form.Description"
+                                  placeholder="Short product description...">
+                    </textarea>
+
+                    </div>
+
+                    <div class="form-group">
+
+                        <label class="form-label">
+
+                            <input type="checkbox"
+                                   @bind="form.IsActive" />
+
+                            &nbsp; Active (visible for sales)
+
+                        </label>
+
+                    </div>
+
+                    @if (!string.IsNullOrEmpty(msg))
+                    {
+                        <div class="alert @(success ? "alert-success" : "alert-danger")">
+                            @msg
+                        </div>
+                    }
+
+                    <div class="modal-panel-footer">
+
+                        <button class="btn btn-ghost"
+                                @onclick="CloseForm">
+                            Cancel
+                        </button>
+
+                        <button class="btn btn-primary"
+                                @onclick="Save"
+                                disabled="@saving">
+
+                            @(saving
+                                ? "Saving..."
+                                : (editing == null
+                                    ? "Add Product"
+                                    : "Save Changes"))
+
+                        </button>
+
+                    </div>
+
+                </div>
+
+            </div>
+
+        </div>
+    }
+
+<ConfirmDialog IsVisible="@showConfirm"
+               Title="Delete Product"
+               Message="@($"Delete '{toDelete?.Name}'? This cannot be undone.")"
+               OnConfirm="DoDelete"
+               OnCancel="@(() => showConfirm = false)" />
+
+@code {
+
+    private List<Product> products = new();
+
+    private Product? editing;
+
+    private Product? toDelete;
+
+    private ProductFormModel form = new();
+
+    private bool loading;
+
+    private bool showForm;
+
+    private bool showConfirm;
+
+    private bool saving;
+
+    private bool success;
+
+    private string msg = "";
+
+    private string category = "";
+
+    private string search = "";
+
+    protected override async Task OnInitializedAsync()
+    {
+        await Load();
+    }
+
+    private async Task Load()
+    {
+        loading = true;
+
+        var all = await ProductService.GetAllAsync() ?? new();
+
+        products = all
+            .Where(p =>
+                string.IsNullOrEmpty(category)
+                || p.Category == category)
+
+            .Where(p =>
+                string.IsNullOrEmpty(search)
+                || p.Name.Contains(search,
+                    StringComparison.OrdinalIgnoreCase))
+
+            .ToList();
+
+        loading = false;
+    }
+
+    private void OpenCreate()
+    {
+        editing = null;
+
+        form = new ProductFormModel
+        {
+            IsActive = true
+        };
+
+        msg = "";
+
+        success = false;
+
+        showForm = true;
+    }
+
+    private void OpenEdit(Product p)
+    {
+        editing = p;
+
+        form = new ProductFormModel
+        {
+            Name = p.Name,
+            Category = p.Category,
+            Price = p.Price,
+            Stock = p.Stock,
+            Sku = p.Sku,
+            Description = p.Description,
+            IsActive = p.IsActive
+        };
+
+        msg = "";
+
+        success = false;
+
+        showForm = true;
+    }
+
+    private async Task Save()
+    {
+        saving = true;
+
+        msg = "";
+
+        try
+        {
+            if (editing == null)
+            {
+                var dto = new CreateProductModel
+                {
+                    Name = form.Name,
+                    Category = form.Category,
+                    Price = form.Price,
+                    Stock = form.Stock,
+                    Sku = form.Sku,
+                    Description = form.Description,
+                    IsActive = form.IsActive
+                };
+
+                var result = await ProductService.CreateAsync(dto);
+
+                success = result != null;
+
+                msg = success
+                    ? "✅ Product added!"
+                    : "❌ Failed to add product.";
+            }
+            else
+            {
+                var dto = new UpdateProductModel
+                {
+                    Name = form.Name,
+                    Category = form.Category,
+                    Price = form.Price,
+                    Stock = form.Stock,
+                    Sku = form.Sku,
+                    Description = form.Description,
+                    IsActive = form.IsActive
+                };
+
+                var result =
+                    await ProductService.UpdateAsync(editing.Id, dto);
+
+                success = result != null;
+
+                msg = success
+                    ? "✅ Product updated!"
+                    : "❌ Failed to update.";
+            }
+
+            if (success)
+            {
+                await Load();
+            }
+        }
+        catch (Exception ex)
+        {
+            msg = $"❌ {ex.Message}";
+
+            success = false;
+        }
+        finally
+        {
+            saving = false;
+        }
+    }
+
+    private void ConfirmDel(Product p)
+    {
+        toDelete = p;
+
+        showConfirm = true;
+    }
+
+    private async Task DoDelete()
+    {
+        if (toDelete != null)
+        {
+            await ProductService.DeleteAsync(toDelete.Id);
+        }
+
+        showConfirm = false;
+
+        await Load();
+    }
+
+    private void CloseForm()
+    {
+        showForm = false;
+
+        msg = "";
+    }
+
+    private async Task ClearFilters()
+    {
+        category = "";
+
+        search = "";
+
+        await Load();
+    }
+
+    private class ProductFormModel
+    {
+        public string Name { get; set; } = "";
+
+        public string Category { get; set; } = "";
+
+        public decimal Price { get; set; }
+
+        public int Stock { get; set; }
+
+        public string Sku { get; set; } = "";
+
+        public string Description { get; set; } = "";
+
+        public bool IsActive { get; set; } = true;
+    }
+}

@@ -1,0 +1,468 @@
+﻿@* Week 9 Day 2 - Sales Management *@
+@page "/sales"
+@attribute [Authorize]
+@inject ISalesClientService SalesService
+@inject IAuthClientService AuthService
+@inject IProductClientService ProductService
+@inject IEmployeeClientService EmployeeService
+
+@using Microsoft.AspNetCore.Authorization
+@using TaskSalesManagementSystem.Blazor.Models
+@using TaskSalesManagementSystem.Blazor.Services
+@using Syncfusion.Blazor.Grids
+
+<PageTitle>Sales Records</PageTitle>
+
+<div class="page-top">
+    <div>
+        <h1 class="page-heading">💰 Sales Management</h1>
+        <p class="page-sub">View, create and manage all sales records</p>
+    </div>
+    <AuthorizeView Roles="Admin,Manager,Employee">
+        <Authorized>
+            <button class="btn btn-primary" @onclick="OpenCreate">
+                + New Sale
+            </button>
+        </Authorized>
+    </AuthorizeView>
+</div>
+
+<!-- Filter Bar -->
+<div class="filter-panel">
+    <div class="filter-group">
+        <label>Category</label>
+        <select class="form-select-sm" @bind="filter.Category" @bind:after="Load">
+            <option value="">All</option>
+            <option>Electronics</option>
+            <option>Clothing</option>
+            <option>Food</option>
+            <option>Software</option>
+            <option>Services</option>
+        </select>
+    </div>
+    <div class="filter-group">
+        <label>Status</label>
+        <select class="form-select-sm" @bind="filter.Status" @bind:after="Load">
+            <option value="">All</option>
+            <option>Completed</option>
+            <option>Pending</option>
+            <option>Cancelled</option>
+        </select>
+    </div>
+    <div class="filter-group">
+        <label>Region</label>
+        <select class="form-select-sm" @bind="filter.Region" @bind:after="Load">
+            <option value="">All</option>
+            <option>North</option>
+            <option>South</option>
+            <option>East</option>
+            <option>West</option>
+        </select>
+    </div>
+    <div class="filter-group">
+        <label>From</label>
+        <input type="date" class="form-input-sm"
+               @bind="filter.FromDate" @bind:after="Load" />
+    </div>
+    <div class="filter-group">
+        <label>To</label>
+        <input type="date" class="form-input-sm"
+               @bind="filter.ToDate" @bind:after="Load" />
+    </div>
+    <button class="btn btn-ghost-sm" @onclick="ClearFilters">Clear</button>
+</div>
+
+@if (loading)
+{
+    <LoadingSpinner />
+}
+else
+{
+    <div class="table-panel">
+        <div class="table-panel-header">
+            <span>@totalCount records found</span>
+        </div>
+        <SfGrid DataSource="@sales" AllowSorting="true" AllowFiltering="true"
+                Toolbar="@(new[]{"Search"})">
+            <GridFilterSettings Type="Syncfusion.Blazor.Grids.FilterType.Excel" />
+            <GridColumns>
+                <GridColumn Field="@nameof(SaleRecord.ProductName)"
+                            HeaderText="Product" Width="160" />
+                <GridColumn Field="@nameof(SaleRecord.Category)"
+                            HeaderText="Category" Width="110">
+                    <Template>
+                        @{
+                            var s = (SaleRecord)context;
+                        }
+                        <span class="tag tag-blue">@s.Category</span>
+                    </Template>
+                </GridColumn>
+                <GridColumn Field="@nameof(SaleRecord.Quantity)"
+                            HeaderText="Qty" Width="70" />
+                <GridColumn Field="@nameof(SaleRecord.UnitPrice)"
+                            HeaderText="Unit Price" Format="C2" Width="110" />
+                <GridColumn Field="@nameof(SaleRecord.TotalAmount)"
+                            HeaderText="Total" Format="C2" Width="120" />
+                <GridColumn Field="@nameof(SaleRecord.Status)"
+                            HeaderText="Status" Width="110">
+                    <Template>
+                        @{
+                            var s = (SaleRecord)context;
+                            var cls = s.Status == "Completed" ? "tag-green"
+                                : s.Status == "Pending" ? "tag-amber" : "tag-red";
+                        }
+                        <span class="tag @cls">@s.Status</span>
+                    </Template>
+                </GridColumn>
+                <GridColumn Field="@nameof(SaleRecord.Region)"
+                            HeaderText="Region" Width="90" />
+                <GridColumn Field="@nameof(SaleRecord.CustomerName)"
+                            HeaderText="Customer" Width="130" />
+                <GridColumn Field="@nameof(SaleRecord.SaleDate)"
+                            HeaderText="Date" Format="dd/MM/yyyy" Width="110" />
+                <GridColumn HeaderText="Actions" Width="120">
+                    <Template Context="sale">
+                        @{
+                            var s = (SaleRecord)sale;
+                        }
+                        <div class="action-btns">
+                            <AuthorizeView Roles="Admin,Manager">
+                                <Authorized>
+                                    <button class="icon-btn edit"
+                                            @onclick="() => OpenEdit(s)"
+                                            title="Edit">
+                                        ✏️
+                                    </button>
+                                    <button class="icon-btn del"
+                                            @onclick="() => ConfirmDel(s)"
+                                            title="Delete">
+                                        🗑️
+                                    </button>
+                                </Authorized>
+                            </AuthorizeView>
+                        </div>
+                    </Template>
+                </GridColumn>
+            </GridColumns>
+        </SfGrid>
+
+        <!-- Pagination -->
+        <div class="pagination-row">
+            <span>Page @filter.Page of @TotalPages — @totalCount records</span>
+            <div class="page-btns">
+                <button class="btn btn-ghost-sm" disabled="@(filter.Page <= 1)"
+                        @onclick="PrevPage">
+                    ◀ Prev
+                </button>
+                <button class="btn btn-ghost-sm"
+                        disabled="@(filter.Page >= TotalPages)"
+                        @onclick="NextPage">
+                    Next ▶
+                </button>
+            </div>
+        </div>
+    </div>
+}
+
+<!-- Sale Form Modal -->
+@if (showForm)
+{
+    <div class="overlay">
+        <div class="modal-panel">
+            <div class="modal-panel-header">
+                <h3>@(editing == null ? "➕ New Sale" : "✏️ Edit Sale")</h3>
+                <button class="close-btn" @onclick="CloseForm">✕</button>
+            </div>
+            <div class="modal-panel-body">
+                <EditForm Model="@form" OnValidSubmit="Save">
+                    <DataAnnotationsValidator />
+
+                    @* ── Product dropdown (create only) ── *@
+                    @if (editing == null)
+                    {
+                        <div class="form-group">
+                            <label class="form-label">Product *</label>
+                            <select class="form-select"
+                                    value="@form.ProductId"
+                                    @onchange="OnProductSelected">
+                                <option value="0">Select product...</option>
+                                @foreach (var p in activeProducts ?? new())
+                                {
+                                    <option value="@p.Id">
+                                        @p.Name — ₹@p.Price.ToString("N2")
+                                        (Stock: @p.Stock)
+                                    </option>
+                                }
+                            </select>
+                        </div>
+                    }
+                    else
+                    {
+                        <div class="form-group">
+                            <label class="form-label">Product Name *</label>
+                            <InputText @bind-Value="form.ProductName" class="form-input" />
+                        </div>
+                    }
+
+                    <div class="form-row-2">
+                        <div class="form-group">
+                            <label class="form-label">Quantity *</label>
+                            <InputNumber @bind-Value="form.Quantity" class="form-input" min="1" />
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label">Unit Price (₹) *</label>
+                            <InputNumber @bind-Value="form.UnitPrice" class="form-input" />
+                        </div>
+                    </div>
+
+                    <div class="form-row-2">
+                        <div class="form-group">
+                            <label class="form-label">Category *</label>
+                            <InputSelect @bind-Value="form.Category" class="form-select">
+                                <option value="">Select...</option>
+                                <option>Electronics</option>
+                                <option>Clothing</option>
+                                <option>Food</option>
+                                <option>Software</option>
+                                <option>Services</option>
+                            </InputSelect>
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label">Region</label>
+                            <InputSelect @bind-Value="form.Region" class="form-select">
+                                <option value="">Select...</option>
+                                <option>North</option>
+                                <option>South</option>
+                                <option>East</option>
+                                <option>West</option>
+                            </InputSelect>
+                        </div>
+                    </div>
+
+                    <div class="form-row-2">
+                        <div class="form-group">
+                            <label class="form-label">Customer *</label>
+
+                            <InputSelect @bind-Value="form.CustomerUserId"
+                                         class="form-select">
+
+                                <option value="">Select user...</option>
+
+                                @foreach (var u in users ?? new())
+                                {
+                                    <option value="@u.Id">
+                                        @u.FullName - @u.Email
+                                    </option>
+                                }
+
+                            </InputSelect>
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label">Sale Date</label>
+                            <InputDate @bind-Value="form.SaleDate" class="form-input" />
+                        </div>
+                    </div>
+
+                    @if (!string.IsNullOrEmpty(formError))
+                    {
+                        <div class="alert alert-danger">@formError</div>
+                    }
+
+                    <div class="modal-panel-footer">
+                        <button type="button" class="btn btn-ghost" @onclick="CloseForm">
+                            Cancel
+                        </button>
+                        <button type="submit" class="btn btn-primary" disabled="@saving">
+                            @(saving ? "Saving..." : "Save Sale")
+                        </button>
+                    </div>
+                </EditForm>
+            </div>
+        </div>
+    </div>
+}
+
+<ConfirmDialog IsVisible="@showConfirm"
+               Title="Delete Sale"
+               Message="@($"Delete sale of '{toDelete?.ProductName}'? This cannot be undone.")"
+               OnConfirm="DoDelete"
+               OnCancel="@(() => showConfirm = false)" />
+
+@code {
+    private List<SaleRecord> sales = new();
+    private List<UserResponse>? users;
+    private List<Product>? activeProducts;      // ← active products for dropdown
+    private SaleFilter filter = new();
+    private CreateSaleModel form = new();
+    private SaleRecord? editing;
+    private SaleRecord? toDelete;
+    private bool loading, showForm, showConfirm, saving;
+    private int totalCount;
+    private string formError = "";
+    private int TotalPages => (int)Math.Ceiling((double)totalCount / filter.PageSize);
+    private Employee? loggedInEmployee;
+
+    protected override async Task OnInitializedAsync()
+    {
+        // Load employees AND active products in parallel
+        var userTask = AuthService.GetAllUsersAsync();
+        var prodTask = ProductService.GetActiveAsync();
+        var currentUserTask = AuthService.GetCurrentUserAsync();
+
+        await Task.WhenAll(
+            userTask,
+            prodTask,
+            currentUserTask);
+
+        users = userTask.Result?
+    .Where(u =>
+        u.Roles.Any(r =>
+            r.Equals("User",
+                StringComparison.OrdinalIgnoreCase)))
+    .ToList() ?? new();
+
+        activeProducts = prodTask.Result ?? new();
+        var currentUser = currentUserTask.Result;
+
+        if (currentUser != null)
+        {
+            loggedInEmployee =
+    await EmployeeService
+        .GetByEmailAsync(currentUser.Email);
+        }
+        await Load();
+    }
+
+    private async Task Load()
+    {
+        loading = true;
+        var r = await SalesService.GetAllAsync(filter);
+        sales = r?.Data ?? new();
+        totalCount = r?.Total ?? 0;
+        loading = false;
+    }
+
+    // Called when the product dropdown changes — auto-fills fields
+    private void OnProductSelected(Microsoft.AspNetCore.Components.ChangeEventArgs e)
+    {
+        if (int.TryParse(e.Value?.ToString(), out var pid) && pid > 0)
+        {
+            var product = activeProducts?.FirstOrDefault(p => p.Id == pid);
+            if (product != null)
+            {
+                form.ProductId = product.Id;
+                form.ProductName = product.Name;
+                form.UnitPrice = product.Price;
+                form.Category = product.Category;
+            }
+        }
+        else
+        {
+            form.ProductId = 0;
+            form.ProductName = string.Empty;
+            form.UnitPrice = 0;
+            form.Category = string.Empty;
+        }
+    }
+
+    private void OpenCreate()
+    {
+        editing = null;
+        form = new CreateSaleModel { SaleDate = DateTime.Today };
+        formError = "";
+        showForm = true;
+    }
+
+    private void OpenEdit(SaleRecord s)
+    {
+        editing = s;
+        form = new CreateSaleModel
+        {
+            ProductName = s.ProductName,
+            Quantity = s.Quantity,
+            UnitPrice = s.UnitPrice,
+            Category = s.Category,
+            Region = s.Region,
+            SaleDate = s.SaleDate,
+            CustomerUserId = s.CustomerUserId
+        };
+        formError = "";
+        showForm = true;
+    }
+
+    private async Task Save()
+    {
+        // Validate product selection on create
+        if (editing == null && form.ProductId == 0)
+        {
+            formError = "Please select a product.";
+            return;
+        }
+        if (editing == null &&
+    string.IsNullOrWhiteSpace(
+        form.CustomerUserId))
+        {
+            formError = "Please select customer";
+            return;
+        }
+
+        saving = true;
+        formError = "";
+        try
+        {
+            if (editing == null)
+            {
+                if (loggedInEmployee == null)
+                {
+                    formError =
+                        "Logged in employee profile not found.";
+
+                    return;
+                }
+
+                form.EmployeeId = loggedInEmployee.Id;
+                await SalesService.CreateAsync(form);
+            }
+            else
+            {
+                await SalesService.UpdateAsync(editing.Id, new UpdateSaleModel
+                {
+                    ProductName = form.ProductName,
+                    Quantity = form.Quantity,
+                    UnitPrice = form.UnitPrice,
+                    Category = form.Category,
+                    Region = form.Region
+                });
+            }
+
+            // Refresh active products list (stock may have changed after sale)
+            activeProducts = await ProductService.GetActiveAsync() ?? new();
+
+            CloseForm();
+            await Load();
+        }
+        catch (Exception ex)
+        {
+            formError = ex.Message;
+        }
+        finally
+        {
+            saving = false;
+        }
+    }
+
+    private void ConfirmDel(SaleRecord s) { toDelete = s; showConfirm = true; }
+
+    private async Task DoDelete()
+    {
+        if (toDelete != null)
+            await SalesService.DeleteAsync(toDelete.Id);
+        showConfirm = false;
+        await Load();
+    }
+
+    private void CloseForm() { showForm = false; formError = ""; }
+    private async Task PrevPage() { filter.Page--; await Load(); }
+    private async Task NextPage() { filter.Page++; await Load(); }
+    private async Task ClearFilters() { filter = new(); await Load(); }
+}

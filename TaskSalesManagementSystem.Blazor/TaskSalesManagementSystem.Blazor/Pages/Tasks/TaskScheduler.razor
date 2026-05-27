@@ -1,0 +1,537 @@
+﻿@* Week 9 Day 4 - Task Scheduler using Syncfusion Scheduler *@
+@page "/tasks/scheduler"
+@attribute [Authorize]
+
+@using Syncfusion.Blazor.Schedule
+@using Syncfusion.Blazor.Calendars
+
+@inject ITaskClientService TaskService
+@inject IEmployeeClientService EmployeeService
+
+<PageTitle>Task Scheduler</PageTitle>
+
+<div class="page-top">
+    <div>
+        <h1 class="page-heading">📅 Task Scheduler</h1>
+
+        <p class="page-sub">
+            Visual timeline of all task deadlines and schedules
+        </p>
+    </div>
+
+    <div class="scheduler-legend">
+
+        <span class="legend-item">
+            <span class="legend-dot red"></span>
+            Critical
+        </span>
+
+        <span class="legend-item">
+            <span class="legend-dot amber"></span>
+            High
+        </span>
+
+        <span class="legend-item">
+            <span class="legend-dot blue"></span>
+            Medium
+        </span>
+
+        <span class="legend-item">
+            <span class="legend-dot green"></span>
+            Low
+        </span>
+
+    </div>
+</div>
+
+@if (loading)
+{
+    <LoadingSpinner Message="Loading scheduler..." />
+}
+else
+{
+    <div class="scheduler-wrap">
+
+        <SfSchedule TValue="SchedulerTask"
+                    Height="650px"
+                    @ref="scheduleRef"
+                    @bind-CurrentView="currentView"
+                    @bind-SelectedDate="selectedDate">
+
+            <ScheduleEventSettings DataSource="@schedulerData">
+
+                <ScheduleField>
+
+                    <FieldSubject Name="Subject">
+                    </FieldSubject>
+
+                    <FieldStartTime Name="StartTime">
+                    </FieldStartTime>
+
+                    <FieldEndTime Name="EndTime">
+                    </FieldEndTime>
+
+                    <FieldDescription Name="Description">
+                    </FieldDescription>
+
+                </ScheduleField>
+
+            </ScheduleEventSettings>
+
+            <ScheduleTemplates>
+                
+                <EditorTemplate Context="data">
+
+                    @{
+                        var task = data as SchedulerTask;
+
+                        if (task == null)
+                        {
+                            task = new SchedulerTask();
+                        }
+                    }
+
+                    <div class="task-editor-popup">
+
+                        <div class="popup-header">
+
+                            <div class="popup-icon">
+                                📅
+                            </div>
+
+                            <div>
+                                <h2>Create Scheduler Task</h2>
+
+                                <p>
+                                    Plan and assign tasks visually
+                                </p>
+                            </div>
+
+                        </div>
+
+                        <div class="popup-body">
+
+                            <div class="editor-group">
+
+                                <label>
+                                    Task Title
+                                </label>
+
+                                <input type="text"
+                                       id="Subject"
+                                       name="Subject"
+                                       class="e-field modern-input"
+                                       placeholder="Enter task title..."
+                                       @bind="task.Subject" />
+
+                            </div>
+
+                            <div class="editor-group">
+
+                                <label>
+                                    Description
+                                </label>
+
+                                <textarea id="Description"
+                                          name="Description"
+                                          rows="4"
+                                          class="e-field modern-textarea"
+                                          placeholder="Write task details..."
+                                          @bind="task.Description">
+                </textarea>
+
+                            </div>
+
+                            <div class="editor-grid">
+
+                                <div class="editor-group">
+
+                                    <label>
+                                        Start Time
+                                    </label>
+
+                                    <SfDateTimePicker TValue="DateTime"
+                                                      ID="StartTime"
+                                                      CssClass="e-field modern-picker"
+                                                      @bind-Value="task.StartTime">
+                                    </SfDateTimePicker>
+
+                                </div>
+
+                                <div class="editor-group">
+
+                                    <label>
+                                        Due Time
+                                    </label>
+
+                                    <SfDateTimePicker TValue="DateTime"
+                                                      ID="EndTime"
+                                                      CssClass="e-field modern-picker"
+                                                      @bind-Value="task.EndTime">
+                                    </SfDateTimePicker>
+
+                                </div>
+
+                            </div>
+
+                            <div class="editor-grid">
+
+                                <div class="editor-group">
+
+                                    <label>
+                                        Priority
+                                    </label>
+
+                                    <select id="Priority"
+                                            name="Priority"
+                                            class="e-field modern-select"
+                                            @bind="task.Priority">
+
+                                        <option value="Low">
+                                            🟢 Low
+                                        </option>
+
+                                        <option value="Medium">
+                                            🔵 Medium
+                                        </option>
+
+                                        <option value="High">
+                                            🟠 High
+                                        </option>
+
+                                        <option value="Critical">
+                                            🔴 Critical
+                                        </option>
+
+                                    </select>
+
+                                </div>
+
+                                <div class="editor-group">
+
+                                    <label>
+                                        Assign Employee
+                                    </label>
+
+                                    <select id="EmployeeId"
+                                            name="EmployeeId"
+                                            class="e-field modern-select"
+                                            @bind="task.EmployeeId">
+
+                                        <option value="0">
+                                            Select employee...
+                                        </option>
+
+                                        @foreach (var e in employees)
+                                        {
+                                            <option value="@e.Id">
+                                                👤 @e.FullName — @e.Department
+                                            </option>
+                                        }
+
+                                    </select>
+
+                                </div>
+
+                            </div>
+
+                        </div>
+
+                    </div>
+
+                </EditorTemplate>
+
+            </ScheduleTemplates>
+
+            <ScheduleViews>
+
+                <ScheduleView Option="View.Day" />
+
+                <ScheduleView Option="View.Week" />
+
+                <ScheduleView Option="View.Month"
+                              IsSelected="true" />
+
+                <ScheduleView Option="View.Agenda" />
+
+            </ScheduleViews>
+
+            <ScheduleEvents TValue="SchedulerTask"
+                            OnPopupOpen="@OnPopupOpen"
+                            ActionCompleted="@OnActionCompleted"
+                            EventRendered="@OnEventRendered">
+            </ScheduleEvents>
+        </SfSchedule>
+
+    </div>
+}
+
+@code {
+
+    private SfSchedule<SchedulerTask>? scheduleRef;
+
+    private List<SchedulerTask> schedulerData = new();
+
+    private List<Employee> employees = new();
+
+    private bool loading = true;
+
+    private View currentView = View.Month;
+
+    private DateTime selectedDate = DateTime.Today;
+
+    protected override async Task OnInitializedAsync()
+    {
+        loading = true;
+
+        employees =
+            await EmployeeService.GetAllAsync()
+            ?? new List<Employee>();
+
+        await LoadSchedulerTasks();
+
+        loading = false;
+    }
+
+    private async Task LoadSchedulerTasks()
+    {
+        var response =
+            await TaskService.GetAllAsync(
+                new TaskFilter
+                {
+                    PageSize = 200
+                });
+
+        var tasks =
+            response?.Data
+            ?? new List<TaskItem>();
+
+        schedulerData = tasks.Select(t =>
+    new SchedulerTask
+    {
+        Id = t.Id,
+
+        Subject = t.Title,
+
+        StartTime =
+            t.StartDate == default
+            ? t.DueDate.AddHours(-1)
+            : t.StartDate,
+
+        EndTime = t.DueDate,
+
+        Description = t.Description ?? "",
+
+        EmployeeId = t.AssignedToEmployeeId,
+
+        Priority =
+            string.IsNullOrWhiteSpace(t.Priority)
+            ? "Medium"
+            : t.Priority,
+        CategoryColor = t.Priority?.ToLower() switch
+        {
+            "critical" => "#ef4444",
+
+            "high" => "#f59e0b",
+
+            "medium" => "#4f46e5",
+
+            "low" => "#10b981",
+
+            _ => "#64748b"
+        }
+    }).ToList();
+    }
+
+    private void OnPopupOpen(
+        PopupOpenEventArgs<SchedulerTask> args)
+    {
+        if (args.Type == PopupType.Editor)
+        {
+            args.Duration = 30;
+        }
+    }
+
+    private async Task OnActionCompleted(
+        Syncfusion.Blazor.Schedule.ActionEventArgs<SchedulerTask> args)
+    {
+        if (args.ActionType == ActionType.EventCreate)
+        {
+            var item =
+                args.AddedRecords?.FirstOrDefault();
+
+            if (item != null)
+            {
+                try
+                {
+                    if (item.EmployeeId <= 0)
+                    {
+                        item.EmployeeId =
+                            employees.FirstOrDefault()?.Id ?? 1;
+                    }
+
+                    var model = new CreateTaskModel
+                    {
+                        Title =
+                            string.IsNullOrWhiteSpace(item.Subject)
+                            ? "New Task"
+                            : item.Subject,
+
+                        Description =
+                            item.Description ?? "",
+
+                        Priority =
+                            string.IsNullOrWhiteSpace(item.Priority)
+                            ? "Medium"
+                            : item.Priority,
+
+                        Category = "Scheduler",
+
+                        StartDate = item.StartTime,
+
+                        DueDate = item.EndTime,
+
+                        AssignedToEmployeeId =
+                            item.EmployeeId
+                    };
+
+                    await TaskService.CreateAsync(model);
+
+                    await LoadSchedulerTasks();
+
+                    await scheduleRef!.RefreshEventsAsync();
+
+                    StateHasChanged();
+                }
+                catch (Exception ex)
+                {
+                    Console.WriteLine(ex.Message);
+                }
+            }
+        }
+        // UPDATE
+        if (args.ActionType == ActionType.EventChange)
+        {
+            var item =
+                args.ChangedRecords?.FirstOrDefault();
+
+            if (item != null)
+            {
+                try
+                {
+                    await TaskService.UpdateAsync(
+                        item.Id,
+                        new UpdateTaskModel
+                        {
+                            Title = item.Subject,
+
+                            Description = item.Description,
+
+                            Priority = item.Priority,
+
+                            Category = "Scheduler",
+
+                            DueDate = item.EndTime,
+
+                            AssignedToEmployeeId =
+                                item.EmployeeId,
+
+                            Status = "Pending"
+                        });
+
+                    await LoadSchedulerTasks();
+
+                    StateHasChanged();
+                }
+                catch
+                {
+
+                }
+            }
+        }
+
+        // DELETE
+        if (args.ActionType == ActionType.EventRemove)
+        {
+            var item =
+                args.DeletedRecords?.FirstOrDefault();
+
+            if (item != null)
+            {
+                try
+                {
+                    await TaskService.DeleteAsync(item.Id);
+
+                    await LoadSchedulerTasks();
+
+                    StateHasChanged();
+                }
+                catch
+                {
+
+                }
+            }
+        }
+    }
+
+    public class SchedulerTask
+    {
+        public int Id { get; set; }
+
+        public string Subject { get; set; }
+            = string.Empty;
+
+        public DateTime StartTime { get; set; }
+
+        public DateTime EndTime { get; set; }
+
+        public string Description { get; set; }
+            = string.Empty;
+
+        public bool IsAllDay { get; set; }
+
+        public string CategoryColor { get; set; }
+            = "#4f46e5";
+
+        // REQUIRED FOR TASK ASSIGNMENT
+        public int EmployeeId { get; set; }
+
+        // REQUIRED FOR TASK PRIORITY
+        public string Priority { get; set; }
+            = "Medium";
+    }
+
+
+    private void OnEventRendered(
+    EventRenderedArgs<SchedulerTask> args)
+    {
+        if (args.Data == null)
+            return;
+
+        args.CssClasses = new List<string>();
+
+        switch (args.Data.Priority?.ToLower())
+        {
+            case "critical":
+                args.CssClasses.Add("event-critical");
+                break;
+
+            case "high":
+                args.CssClasses.Add("event-high");
+                break;
+
+            case "medium":
+                args.CssClasses.Add("event-medium");
+                break;
+
+            case "low":
+                args.CssClasses.Add("event-low");
+                break;
+
+            default:
+                args.CssClasses.Add("event-default");
+                break;
+        }
+    }
+
+}
